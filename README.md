@@ -18,12 +18,9 @@ swift test         # parser and state tests
 ./build.sh         # build/Tally.app
 ```
 
-Builds are signed ad-hoc by default, so macOS asks once per rebuild for Keychain access to saved
-keys. Sign with a stable identity to stop that:
-
-```sh
-CODESIGN_IDENTITY="Developer ID Application: …" ./dev.sh
-```
+Builds are signed with the Syntax Labs Developer ID when it is in the keychain, so every build has
+the same identity and one "Always Allow" on the Keychain prompt lasts across rebuilds. Without the
+certificate (or with `CODESIGN_IDENTITY=-`) the build is ad-hoc and macOS asks again after each one.
 
 ## Layout
 
