@@ -29,6 +29,16 @@ public enum Pace: Hashable, Sendable {
     /// How far back the rate looks, and the least time it needs to say anything.
     static let lookback: TimeInterval = 60 * 60
     static let minimumSpan: TimeInterval = 4 * 60
+    /// Reset times this close are the same window; the API's value can drift a little per call.
+    static let resetTolerance: TimeInterval = 2 * 60
+
+    static func sameWindow(_ a: Date?, _ b: Date?) -> Bool {
+        switch (a, b) {
+        case (nil, nil): true
+        case let (a?, b?): abs(a.timeIntervalSince(b)) <= resetTolerance
+        default: false
+        }
+    }
 
     /// The rate over the last hour of readings from the current window. Nil until there are
     /// two readings at least four minutes apart, or when the window is already full.
@@ -37,7 +47,7 @@ public enum Pace: Hashable, Sendable {
         // Readings from before the last reset belong to another window. A reset shows as a new
         // resetsAt or, when the API leaves resetsAt out, as use dropping, so the window starts
         // after the last drop.
-        let recent = samples.filter { now.timeIntervalSince($0.at) <= lookback && $0.resetsAt == last.resetsAt }
+        let recent = samples.filter { now.timeIntervalSince($0.at) <= lookback && sameWindow($0.resetsAt, last.resetsAt) }
         let lastDrop = recent.indices.dropFirst().last { recent[$0].used < recent[$0 - 1].used }
         let window = lastDrop.map { Array(recent[$0...]) } ?? recent
         guard let first = window.first, last.at.timeIntervalSince(first.at) >= minimumSpan else { return nil }

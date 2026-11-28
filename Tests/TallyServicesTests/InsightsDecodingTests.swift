@@ -67,6 +67,23 @@ import TallyModels
         #expect(turns.last?.cost == 1)
     }
 
+    @Test func `a re-created log file is read from the start`() async throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: "tally-logs-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let project = root.appending(path: "p")
+        try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
+        let file = project.appending(path: "s.jsonl")
+        let now = try Date("2026-11-29T12:00:00Z", strategy: .iso8601)
+        try Data((line("2026-11-29T10:00:00Z", "old", cost: 1) + "\n").utf8).write(to: file)
+        let scanner = CLILogScanner(root: root)
+        #expect(await scanner.scan(now: now).map(\.model) == ["old"])
+
+        try FileManager.default.removeItem(at: file)
+        try Data((line("2026-11-29T11:00:00Z", "new-a", cost: 1) + "\n" + line("2026-11-29T11:01:00Z", "new-b", cost: 1) + "\n").utf8)
+            .write(to: file)
+        #expect(await scanner.scan(now: now).map(\.model) == ["new-a", "new-b"])
+    }
+
     @Test func `drops turns older than the kept span`() async throws {
         let root = FileManager.default.temporaryDirectory.appending(path: "tally-logs-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: root) }
@@ -108,6 +125,14 @@ import TallyModels
     @Test func `says the window resets first when the cap is further away`() {
         let pace = Pace.estimate(from: [sample(0, 2), sample(10, 2.1)], now: Date(timeIntervalSince1970: 600))
         #expect(pace == .resetsFirst)
+    }
+
+    @Test func `reset times a few seconds apart are the same window`() {
+        let drifting = [
+            UsageSample(at: Date(timeIntervalSince1970: 0), used: 2, cap: 10, resetsAt: reset),
+            UsageSample(at: Date(timeIntervalSince1970: 600), used: 4, cap: 10, resetsAt: reset.addingTimeInterval(30)),
+        ]
+        #expect(Pace.estimate(from: drifting, now: Date(timeIntervalSince1970: 600)) == .capIn(30 * 60))
     }
 
     @Test func `idle, too little data, and readings from an older window`() {

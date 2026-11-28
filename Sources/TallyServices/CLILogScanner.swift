@@ -9,6 +9,8 @@ import TallyModels
 public actor CLILogScanner {
     private struct FileState {
         var offset: UInt64 = 0
+        /// Tells a re-created file from the one already read, even when the new one is larger.
+        var created: Date?
         var turns: [Turn] = []
     }
 
@@ -31,16 +33,18 @@ public actor CLILogScanner {
         let projects = (try? fm.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? []
         var seen: Set<String> = []
         for project in projects {
-            let sessions = (try? fm.contentsOfDirectory(at: project, includingPropertiesForKeys: [.contentModificationDateKey, .fileSizeKey])) ?? []
+            let sessions = (try? fm.contentsOfDirectory(at: project, includingPropertiesForKeys: [.contentModificationDateKey, .creationDateKey, .fileSizeKey])) ?? []
             for file in sessions where file.pathExtension == "jsonl" {
                 let path = file.path
                 seen.insert(path)
-                let values = try? file.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey])
+                let values = try? file.resourceValues(forKeys: [.contentModificationDateKey, .creationDateKey, .fileSizeKey])
                 let size = UInt64(values?.fileSize ?? 0)
                 // Untouched for longer than we keep turns: nothing in it can count.
                 if files[path] == nil, let modified = values?.contentModificationDate, modified < cutoff { continue }
                 var state = files[path] ?? FileState()
-                if size < state.offset { state = FileState() }  // rewritten, start over
+                // Shorter, or a different file at the same path: start over.
+                if size < state.offset || (state.created != nil && state.created != values?.creationDate) { state = FileState() }
+                state.created = values?.creationDate
                 if size > state.offset { read(file, into: &state) }
                 state.turns.removeAll { $0.at < cutoff }
                 files[path] = state

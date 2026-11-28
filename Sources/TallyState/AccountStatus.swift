@@ -49,15 +49,9 @@ public enum MenuBarSummary: Hashable, Sendable {
     case fiveHour(UsageWindow)
 }
 
-/// An account's spend from `/alpha/usage/summary`: the billing period and today. Either can be
-/// missing when its request failed.
+/// An account's spend from `/alpha/usage/summary`: the billing period and today. Either is nil
+/// when its request failed on the latest refresh; an old total is never shown as current.
 public struct AccountSpend: Hashable, Sendable {
     public var period: Spend?
     public var today: Spend?
-
-    /// Keeps the previous period total when this reading's request failed. Today's is never carried
-    /// over: after midnight it would be yesterday's.
-    func merged(over previous: AccountSpend?) -> AccountSpend {
-        AccountSpend(period: period ?? previous?.period, today: today)
-    }
 }

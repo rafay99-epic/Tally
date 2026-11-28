@@ -67,7 +67,9 @@ public final class UsageStore {
         self.prefs = prefs
         self.historyStore = history
         self.now = now
-        self.history = history?.load() ?? [:]
+        // Saved readings older than a day are dropped on load too, not only on the next good read.
+        let cutoff = now().addingTimeInterval(-Self.historySpan)
+        self.history = (history?.load() ?? [:]).mapValues { $0.filter { $0.at >= cutoff } }.filter { !$0.value.isEmpty }
         refreshMinutes = Self.refreshChoices.contains(prefs.refreshMinutes) ? prefs.refreshMinutes : 5
     }
 
@@ -177,6 +179,7 @@ public final class UsageStore {
         }
 
         let known = Set(accounts.accounts.map(\.id))
+        let historyBefore = history
         for reading in readings
         where known.contains(reading.id) && generation[reading.id] == startedGeneration[reading.id] {
             apply(reading, at: started)
@@ -187,7 +190,7 @@ public final class UsageStore {
         spend = spend.filter { known.contains($0.key) }
         handles = handles.filter { known.contains($0.key) }
         history = history.filter { known.contains($0.key) }
-        saveHistory()
+        if history != historyBefore { saveHistory() }
     }
 
     /// Adds a 5 hour reading to the account's history and drops readings older than a day.
@@ -215,7 +218,7 @@ public final class UsageStore {
         case .success(let usage):
             statuses[reading.id] = .ready(usage)
             record(usage, for: reading.id)
-            spend[reading.id] = reading.spend.merged(over: spend[reading.id])
+            spend[reading.id] = reading.spend
         case .failure(let error):
             // A revoked key's old numbers would mislead; anything else keeps them.
             let previous = error == .revoked ? nil : statuses[reading.id]?.usage

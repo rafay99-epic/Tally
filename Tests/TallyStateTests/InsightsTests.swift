@@ -55,6 +55,16 @@ import TallyModels
         #expect(relaunched.sparkline(for: a.id) == [0.5])
     }
 
+    @Test func `saved readings older than a day are dropped on load`() throws {
+        let h = Harness()
+        let a = try h.add("user_aaaaaaaaaaaa")
+        h.history.save([a.id: [UsageSample(at: h.clock.now.addingTimeInterval(-25 * 3600), used: 1, cap: 4, resetsAt: nil)]])
+        let clock = h.clock
+        let relaunched = UsageStore(accounts: h.accounts, fetcher: h.api, keys: h.keys, prefs: h.prefs,
+                                    history: h.history, now: { clock.now })
+        #expect(relaunched.sparkline(for: a.id).isEmpty)
+    }
+
     @Test func `today's total says when an account is missing from it`() async throws {
         let h = Harness()
         try h.add("user_aaaaaaaaaaaa", label: "A")
