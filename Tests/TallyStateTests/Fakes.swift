@@ -19,24 +19,24 @@ final class FakeAPI: UsageFetching, @unchecked Sendable {
     func setSpend(_ key: String, _ spend: Spend) { lock.withLock { spendAnswers[key] = spend } }
 
     private var holding = false
-    private var held: CheckedContinuation<Void, Never>?
+    private var held: [CheckedContinuation<Void, Never>] = []
 
     /// Makes the next usage requests wait until `release()`, to test what happens mid-fetch.
     func hold() { lock.withLock { holding = true } }
-    var isHeld: Bool { lock.withLock { held != nil } }
+    var heldCount: Int { lock.withLock { held.count } }
     func release() {
-        let waiting = lock.withLock { () -> CheckedContinuation<Void, Never>? in
+        let waiting = lock.withLock { () -> [CheckedContinuation<Void, Never>] in
             holding = false
-            defer { held = nil }
+            defer { held = [] }
             return held
         }
-        waiting?.resume()
+        waiting.forEach { $0.resume() }
     }
 
     func usage(key: String) async throws(FetchError) -> Usage {
         let answer = lock.withLock { usageCalls.append(key); return usageAnswers[key] ?? .failure(.revoked) }
         if lock.withLock({ holding }) {
-            await withCheckedContinuation { continuation in lock.withLock { held = continuation } }
+            await withCheckedContinuation { continuation in lock.withLock { held.append(continuation) } }
         }
         return try answer.get()
     }
@@ -87,11 +87,22 @@ func reading(fiveHour used: Double = 1, cap: Double = 4, remaining: Double = 8, 
 
 let goat = Subscription(planID: "individual-goat", periodEnd: nil)
 
+/// In-memory history persistence, recording each save.
+final class MemoryHistory: HistoryStoring, @unchecked Sendable {
+    private let lock = NSLock()
+    private var stored: [UUID: [UsageSample]] = [:]
+    private(set) var saves = 0
+    func load() -> [UUID: [UsageSample]] { lock.withLock { stored } }
+    func save(_ history: [UUID: [UsageSample]]) { lock.withLock { stored = history; saves += 1 } }
+    var saveCount: Int { lock.withLock { saves } }
+}
+
 /// One isolated app: fake API, in-memory keys, a throwaway defaults suite removed on deinit.
 @MainActor
 final class Harness {
     let api = FakeAPI()
     let keys = MemoryKeys()
+    let history = MemoryHistory()
     let clock = Clock()
     let suite = "tally-tests-\(UUID().uuidString)"
     let prefs: PreferencesStore
@@ -102,7 +113,7 @@ final class Harness {
         prefs = PreferencesStore(defaults: UserDefaults(suiteName: suite)!)
         accounts = AccountStore(keys: keys, prefs: prefs)
         let clock = clock
-        usage = UsageStore(accounts: accounts, fetcher: api, keys: keys, prefs: prefs, now: { clock.now })
+        usage = UsageStore(accounts: accounts, fetcher: api, keys: keys, prefs: prefs, history: history, now: { clock.now })
     }
 
     deinit {

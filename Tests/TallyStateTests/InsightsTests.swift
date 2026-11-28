@@ -42,6 +42,19 @@ import TallyModels
         #expect(h.api.spendCalls.count == 4)
     }
 
+    @Test func `5 hour history is saved and comes back after a relaunch`() async throws {
+        let h = Harness()
+        let a = try h.add("user_aaaaaaaaaaaa")
+        h.api.setUsage("user_aaaaaaaaaaaa", .success(reading(fiveHour: 2, cap: 4, at: h.clock.now)))
+        await h.usage.refresh()
+        while h.history.saveCount == 0 { await Task.yield() }
+
+        let clock = h.clock
+        let relaunched = UsageStore(accounts: h.accounts, fetcher: h.api, keys: h.keys, prefs: h.prefs,
+                                    history: h.history, now: { clock.now })
+        #expect(relaunched.sparkline(for: a.id) == [0.5])
+    }
+
     @Test func `today's total says when an account is missing from it`() async throws {
         let h = Harness()
         try h.add("user_aaaaaaaaaaaa", label: "A")

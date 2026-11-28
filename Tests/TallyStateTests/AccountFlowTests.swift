@@ -110,7 +110,7 @@ import TallyModels
         h.api.setUsage("user_aaaaaaaaaaaa", .success(reading(at: h.clock.now)))
         h.api.hold()
         let refresh = Task { await h.usage.refresh() }
-        while !h.api.isHeld { await Task.yield() }
+        while h.api.heldCount == 0 { await Task.yield() }
 
         h.usage.resetReadings(for: a.id)
         h.api.release()
@@ -119,6 +119,20 @@ import TallyModels
         #expect(h.usage.statuses[a.id] == nil)
         #expect(h.usage.sparkline(for: a.id).isEmpty)
         #expect(h.usage.isRefreshing == false)
+    }
+
+    @Test func `pasting the same key again keeps the account's history`() async throws {
+        let h = Harness()
+        let a = try h.add("user_aaaaaaaaaaaa", label: "Work")
+        h.api.setUsage("user_aaaaaaaaaaaa", .success(reading(at: h.clock.now)))
+        await h.usage.refresh()
+
+        let flow = KeyFlow(mode: .replace(a.id), accounts: h.accounts, usage: h.usage)
+        flow.key = "user_aaaaaaaaaaaa"
+        await flow.submit()
+
+        #expect(h.usage.handles[a.id] == "handle-aaaa")
+        #expect(h.usage.sparkline(for: a.id).count == 2)
     }
 
     @Test func `replacing a key forgets the old key's Studio handle, spend and history`() async throws {

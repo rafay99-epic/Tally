@@ -62,15 +62,15 @@ public final class KeyFlow {
                 let name = label.trimmingCharacters(in: .whitespacesAndNewlines)
                 account = try accounts.add(key: key, label: name.isEmpty ? accounts.defaultLabel(for: plan?.plan ?? .free) : name)
             case .replace(let id):
-                try accounts.replaceKey(id, with: key)
+                let changed = try accounts.replaceKey(id, with: key)
                 guard let updated = accounts.accounts.first(where: { $0.id == id }) else {
                     phase = .failed("This account was removed.")
                     return
                 }
                 account = updated
                 // The old key's readings, spend, Studio link and history belong to whichever
-                // account that key was.
-                usage.resetReadings(for: id)
+                // account that key was. The same key pasted again keeps them.
+                if changed { usage.resetReadings(for: id) }
             }
             usage.seed(account.id, usage: snapshot, plan: plan)
             key = ""
