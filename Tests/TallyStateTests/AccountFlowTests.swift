@@ -38,15 +38,15 @@ import TallyModels
         #expect(h.accounts.accounts.map(\.label) == ["A", "B", "C"])
     }
 
-    @Test func `drag and drop moves an account before the one it lands on`() throws {
+    @Test func `drag and drop puts an account in the place of the one it lands on`() throws {
         let h = Harness()
         let ids = try ["A", "B", "C"].map { try h.add("user_\($0)aaaaaaaaaaa", label: $0).id }
-        h.accounts.move(ids[2], before: ids[0])
-        #expect(h.accounts.accounts.map(\.label) == ["C", "A", "B"])
-        h.accounts.move(ids[2], before: ids[1])
-        #expect(h.accounts.accounts.map(\.label) == ["A", "C", "B"])
-        h.accounts.move(ids[0], before: ids[0])
-        #expect(h.accounts.accounts.map(\.label) == ["A", "C", "B"])
+        h.accounts.move(ids[0], onto: ids[2])
+        #expect(h.accounts.accounts.map(\.label) == ["B", "C", "A"])
+        h.accounts.move(ids[0], onto: ids[1])
+        #expect(h.accounts.accounts.map(\.label) == ["A", "B", "C"])
+        h.accounts.move(ids[1], onto: ids[1])
+        #expect(h.accounts.accounts.map(\.label) == ["A", "B", "C"])
     }
 
     @Test func `default labels number repeats of a plan name`() throws {

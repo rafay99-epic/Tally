@@ -271,7 +271,7 @@ private struct AccountRow: View {
         }
         .dropDestination(for: String.self) { items, _ in
             guard canReorder, let id = items.first.flatMap(UUID.init(uuidString:)) else { return false }
-            accounts.move(id, before: account.id)
+            accounts.move(id, onto: account.id)
             return true
         } isTargeted: { isDropTarget = $0 && canReorder }
         .onAppear { label = account.label }
