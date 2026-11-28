@@ -126,7 +126,10 @@ if let outputPNG {
     }
     let iconutil = Process()
     iconutil.executableURL = URL(fileURLWithPath: "/usr/bin/iconutil")
-    iconutil.arguments = ["-c", "icns", iconset.path, "-o", "Resources/AppIcon.icns"]
+    // Resolved from this script's location, so it works from any directory.
+    let output = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+        .appending(path: "Resources/AppIcon.icns")
+    iconutil.arguments = ["-c", "icns", iconset.path, "-o", output.path]
     try iconutil.run()
     iconutil.waitUntilExit()
     try? FileManager.default.removeItem(at: iconset)
