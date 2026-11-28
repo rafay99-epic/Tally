@@ -67,11 +67,13 @@ public struct UsagePanel: View {
                 }
             }
             Spacer()
-            if let today = usage.todayCost {
+            if let today = usage.todaySpend {
                 VStack(alignment: .trailing, spacing: 1) {
-                    Text(Format.dollars(today))
+                    Text(Format.dollars(today.cost))
                         .readout(.system(size: 24, weight: .semibold, design: .rounded))
-                    Text(accounts.enabled.count > 1 ? "spent today · all accounts" : "spent today")
+                    Text(today.of == 1 ? "spent today"
+                         : today.counted == today.of ? "spent today · all accounts"
+                         : "spent today · \(today.counted) of \(today.of) accounts")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                 }

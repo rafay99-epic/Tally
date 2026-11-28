@@ -34,11 +34,27 @@ import TallyModels
         }
         await h.usage.refresh()
 
-        #expect(h.usage.todayCost == 3)
+        #expect(h.usage.todaySpend?.cost == 3)
+        #expect(h.usage.todaySpend?.counted == 2)
         #expect(h.usage.spend[a.id]?.period?.requests == 2)
         let since = h.api.spendCalls.compactMap(\.since)
         #expect(since.allSatisfy { $0 == Calendar.current.startOfDay(for: h.clock.now) })
         #expect(h.api.spendCalls.count == 4)
+    }
+
+    @Test func `today's total says when an account is missing from it`() async throws {
+        let h = Harness()
+        try h.add("user_aaaaaaaaaaaa", label: "A")
+        try h.add("user_bbbbbbbbbbbb", label: "B")
+        h.api.setUsage("user_aaaaaaaaaaaa", .success(reading()))
+        h.api.setUsage("user_bbbbbbbbbbbb", .success(reading()))
+        h.api.setSpend("user_aaaaaaaaaaaa", Spend(cost: 2, tokensIn: 0, tokensOut: 0, requests: 1))
+        await h.usage.refresh()
+
+        let today = try #require(h.usage.todaySpend)
+        #expect(today.cost == 2)
+        #expect(today.counted == 1)
+        #expect(today.of == 2)
     }
 
     @Test func `readings build a history that feeds the sparkline and the studio link`() async throws {

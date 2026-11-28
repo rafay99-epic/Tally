@@ -278,10 +278,24 @@ public final class UsageStore {
         return candidates.max { ($0.1, $0.2) < ($1.1, $1.2) }?.0
     }
 
-    /// Spent today across enabled accounts. Nil until at least one account reports it.
-    public var todayCost: Double? {
+    /// Spent today across enabled accounts, with how many of them reported it, so a failed
+    /// request shows as a partial total instead of silently passing for all accounts.
+    /// Nil until at least one account reports it.
+    public var todaySpend: (cost: Double, counted: Int, of: Int)? {
         let costs = accounts.enabled.compactMap { spend[$0.id]?.today?.cost }
-        return costs.isEmpty ? nil : costs.reduce(0, +)
+        return costs.isEmpty ? nil : (costs.reduce(0, +), costs.count, accounts.enabled.count)
+    }
+
+    /// Forgets everything read for an account: after its key is replaced, the old key's readings,
+    /// spend, Studio handle and history belong to a different account.
+    public func resetReadings(for id: UUID) {
+        statuses[id] = nil
+        plans[id] = nil
+        spend[id] = nil
+        handles[id] = nil
+        history[id] = nil
+        planCheckedAt[id] = nil
+        saveHistory()
     }
 
     /// The account's usage page in Command Code Studio, once its handle is known.

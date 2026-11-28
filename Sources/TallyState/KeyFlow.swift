@@ -68,6 +68,9 @@ public final class KeyFlow {
                     return
                 }
                 account = updated
+                // The old key's readings, spend, Studio link and history belong to whichever
+                // account that key was.
+                usage.resetReadings(for: id)
             }
             usage.seed(account.id, usage: snapshot, plan: plan)
             key = ""

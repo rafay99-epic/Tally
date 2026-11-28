@@ -103,4 +103,22 @@ import TallyModels
         #expect(h.keys.stored(a.id) == "user_cccccccccccc")
         #expect(h.usage.statuses[a.id] == .ready(reading()))
     }
+
+    @Test func `replacing a key forgets the old key's Studio handle, spend and history`() async throws {
+        let h = Harness()
+        let a = try h.add("user_aaaaaaaaaaaa", label: "Work")
+        h.api.setUsage("user_aaaaaaaaaaaa", .success(reading(at: h.clock.now)))
+        h.api.setSpend("user_aaaaaaaaaaaa", Spend(cost: 5, tokensIn: 0, tokensOut: 0, requests: 3))
+        await h.usage.refresh()
+        #expect(h.usage.handles[a.id] == "handle-aaaa")
+
+        h.api.setUsage("user_cccccccccccc", .success(reading(fiveHour: 3, at: h.clock.now)))
+        let flow = KeyFlow(mode: .replace(a.id), accounts: h.accounts, usage: h.usage)
+        flow.key = "user_cccccccccccc"
+        await flow.submit()
+
+        #expect(h.usage.handles[a.id] == nil)
+        #expect(h.usage.spend[a.id] == nil)
+        #expect(h.usage.sparkline(for: a.id) == [0.75])
+    }
 }
