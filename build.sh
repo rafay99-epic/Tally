@@ -53,7 +53,10 @@ if [[ "$SIGN_IDENTITY" != "-" ]] && ! security find-identity -v -p codesigning |
   echo "warning: \"$SIGN_IDENTITY\" not in the keychain; signing ad-hoc (Keychain will ask again after each rebuild)." >&2
   SIGN_IDENTITY="-"
 fi
-# Local builds skip the secure timestamp (a network round trip); notarized releases will need it.
-codesign --force --options runtime --timestamp=none --sign "$SIGN_IDENTITY" "$APP"
-echo "Signed: $(codesign -dr - "$APP" 2>&1 | sed -n 's/^designated => //p' | cut -c1-90)"
+# Local builds skip the secure timestamp (a network round trip). Notarization needs it, so the
+# release job sets TALLY_TIMESTAMP=1.
+TIMESTAMP="--timestamp=none"
+[[ "${TALLY_TIMESTAMP:-0}" == "1" && "$SIGN_IDENTITY" != "-" ]] && TIMESTAMP="--timestamp"
+codesign --force --options runtime "$TIMESTAMP" --sign "$SIGN_IDENTITY" "$APP"
+echo "Signed: $(codesign -dr - "$APP" 2>&1 | sed -n 's/^#* *designated => //p' | cut -c1-90)"
 echo "Done → $PWD/$APP"

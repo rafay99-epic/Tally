@@ -3,9 +3,11 @@
 Command Code usage in the macOS menu bar, for as many accounts as you have keys for.
 5 hour window, weekly window and monthly credits at a glance, no portal.
 
-- **Menu bar:** a ring and the 5 hour % of the focused account. Right-click to pick another account.
-- **Panel:** click for every account's 5 hour, weekly and monthly meters with reset countdowns.
-- **Accounts:** paste keys, rename, enable, disable, reorder, replace, remove. Keys live in the Keychain.
+- **Menu bar:** a ring and the 5 hour % of the account you pick. Right-click to switch accounts.
+- **Panel:** every account's 5 hour, weekly and monthly meters, a 24 hour sparkline with the pace
+  to the cap, spend for the period and today, the account with the most room, and spend per model.
+- **Settings:** paste keys, rename, turn on or off, drag to reorder, replace, remove. Keys live in
+  the Keychain. Tally shows in the Dock while a window is open.
 
 macOS 15+, Apple Silicon. No dependencies.
 
@@ -16,11 +18,28 @@ swift build        # compile
 swift test         # parser and state tests
 ./dev.sh           # build and run "Tally Dev" (own bundle id, settings and Keychain items)
 ./build.sh         # build/Tally.app
+./make-dmg.sh      # build/Tally.dmg
+swift Scripts/make-icon.swift   # re-render Resources/AppIcon.icns (styles: tally, rings, gauge)
 ```
+
+`./dev.sh --args --show-panel` or `--show-settings` opens that surface on launch.
 
 Builds are signed with the Syntax Labs Developer ID when it is in the keychain, so every build has
 the same identity and one "Always Allow" on the Keychain prompt lasts across rebuilds. Without the
 certificate (or with `CODESIGN_IDENTITY=-`) the build is ad-hoc and macOS asks again after each one.
+
+## CI and releases
+
+`.github/workflows/ci.yml` runs `swift test` on every push and pull request. Pull requests also
+build an ad-hoc DMG as an artifact. Each push to `main` builds, signs, notarizes and publishes a
+GitHub Release named `v0.<commit count>` with `Tally.dmg`. Repository secrets, each optional:
+
+| Secret | For |
+| --- | --- |
+| `MACOS_SIGN_CERT_P12`, `MACOS_SIGN_CERT_PASSWORD` | the Developer ID certificate as base64 `.p12`, and its password |
+| `APPLE_ID`, `APPLE_TEAM_ID`, `APPLE_APP_PASSWORD` | notarization, with an app-specific password |
+
+Without the certificate the release is ad-hoc; without the Apple ID secrets it is not notarized.
 
 ## Layout
 

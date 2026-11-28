@@ -1,0 +1,106 @@
+name: CI
+
+# Test, build and release in one pipeline (the Vitals pattern), so the build users get is the
+# exact one that passed the tests. Pull requests: test, then build the DMG as an artifact.
+# Pushes to main: test, then build, sign, notarize (when the secrets exist) and publish a
+# GitHub Release versioned 0.<commit count>.
+#
+# Secrets, all optional; each missing one skips its step with a warning:
+#   MACOS_SIGN_CERT_P12, MACOS_SIGN_CERT_PASSWORD  Developer ID .p12 (base64) and its password
+#   APPLE_ID, APPLE_TEAM_ID, APPLE_APP_PASSWORD    notarization (app-specific password)
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# Pull requests cancel superseded runs; main never does, so two releases can't race.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Test
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v7
+      - name: Swift version
+        run: swift --version
+      - name: Run tests
+        run: swift test
+
+  package:
+    name: Build DMG
+    if: github.event_name == 'pull_request'
+    needs: test
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # the version is the commit count
+      # Pull requests never get the signing secrets (a fork could read them), so this build is ad-hoc.
+      - name: Build app and DMG
+        env:
+          CODESIGN_IDENTITY: "-"
+        run: |
+          ./build.sh
+          ./make-dmg.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Tally-dmg
+          path: build/Tally.dmg
+
+  release:
+    name: Build and publish release
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: test
+    runs-on: macos-26
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Compute version
+        run: echo "TALLY_VERSION=0.$(git rev-list --count HEAD)" >> "$GITHUB_ENV"
+
+      - name: Set up signing certificate
+        env:
+          MACOS_SIGN_CERT_P12: ${{ secrets.MACOS_SIGN_CERT_P12 }}
+          MACOS_SIGN_CERT_PASSWORD: ${{ secrets.MACOS_SIGN_CERT_PASSWORD }}
+        run: bash .github/scripts/setup-signing.sh
+
+      - name: Build app and DMG
+        env:
+          TALLY_TIMESTAMP: "1"
+        run: |
+          # Without the certificate, sign ad-hoc rather than look for one that isn't there.
+          export CODESIGN_IDENTITY="${CODESIGN_IDENTITY:--}"
+          ./build.sh
+          ./make-dmg.sh
+
+      - name: Notarize
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+        run: |
+          if [ -z "$APPLE_ID" ] || [ -z "$APPLE_TEAM_ID" ] || [ -z "$APPLE_APP_PASSWORD" ] || [ "${CODESIGN_IDENTITY:--}" = "-" ]; then
+            echo "::warning::Notarization skipped (needs the Developer ID certificate and APPLE_ID, APPLE_TEAM_ID, APPLE_APP_PASSWORD). Users will need to right-click Open the first time."
+            exit 0
+          fi
+          xcrun notarytool submit build/Tally.dmg --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" \
+            --password "$APPLE_APP_PASSWORD" --wait
+          xcrun stapler staple build/Tally.dmg
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "v$TALLY_VERSION" build/Tally.dmg \
+            --title "Tally $TALLY_VERSION" \
+            --generate-notes
