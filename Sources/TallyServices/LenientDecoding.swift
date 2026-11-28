@@ -15,6 +15,12 @@ struct LenientNumber: Decodable {
             throw DecodingError.dataCorruptedError(in: c, debugDescription: "Not a number")
         }
     }
+
+    /// The value as a non-negative count. `Int(Double)` traps outside Int's range, and a drifted
+    /// response must never crash the app, so out-of-range values clamp.
+    var count: Int {
+        value >= 9.0e18 ? Int.max : value <= 0 ? 0 : Int(value)
+    }
 }
 
 /// A timestamp the API may send as Unix seconds, Unix milliseconds, or ISO 8601 with or without

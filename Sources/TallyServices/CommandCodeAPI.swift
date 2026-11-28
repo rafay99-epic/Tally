@@ -91,10 +91,10 @@ public struct CommandCodeAPI: UsageFetching {
     static func decodeSpend(_ data: Data) throws(FetchError) -> Spend {
         guard let body = try? JSONDecoder().decode(Envelope<SummaryBody>.self, from: data),
               let summary = body.payload.summary ?? body.payload.flat else { throw .unreadable }
-        let tokensIn = summary.totalTokensIn.map { Int($0.value) } ?? 0
-        let tokensOut = summary.totalTokensOut.map { Int($0.value) } ?? max(Int(summary.totalTokens?.value ?? 0) - tokensIn, 0)
+        let tokensIn = summary.totalTokensIn?.count ?? 0
+        let tokensOut = summary.totalTokensOut?.count ?? max((summary.totalTokens?.count ?? 0) - tokensIn, 0)
         return Spend(cost: summary.totalCost.value, tokensIn: tokensIn, tokensOut: tokensOut,
-                     requests: summary.totalCount.map { Int($0.value) } ?? 0)
+                     requests: summary.totalCount?.count ?? 0)
     }
 
     static func decodeHandle(_ data: Data) throws(FetchError) -> String? {

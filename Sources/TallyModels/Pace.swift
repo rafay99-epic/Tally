@@ -34,8 +34,12 @@ public enum Pace: Hashable, Sendable {
     /// two readings at least four minutes apart, or when the window is already full.
     public static func estimate(from samples: [UsageSample], now: Date) -> Pace? {
         guard let last = samples.last, last.used < last.cap else { return nil }
-        // Readings from before the last reset belong to another window.
-        let window = samples.filter { now.timeIntervalSince($0.at) <= lookback && $0.resetsAt == last.resetsAt && $0.used <= last.used }
+        // Readings from before the last reset belong to another window. A reset shows as a new
+        // resetsAt or, when the API leaves resetsAt out, as use dropping, so the window starts
+        // after the last drop.
+        let recent = samples.filter { now.timeIntervalSince($0.at) <= lookback && $0.resetsAt == last.resetsAt }
+        let lastDrop = recent.indices.dropFirst().last { recent[$0].used < recent[$0 - 1].used }
+        let window = lastDrop.map { Array(recent[$0...]) } ?? recent
         guard let first = window.first, last.at.timeIntervalSince(first.at) >= minimumSpan else { return nil }
         let rate = (last.used - first.used) / last.at.timeIntervalSince(first.at)
         guard rate > 0 else { return .idle }

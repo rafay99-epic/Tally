@@ -22,7 +22,8 @@ enum Format {
     /// When a window resets: `34m` or `2h 10m` within a day, the weekday (`Tue`) after that.
     /// Empty once the moment has passed.
     static func reset(at date: Date?, from now: Date) -> String {
-        guard let date, date > now else { return "" }
+        // Over a year away means a bad timestamp; showing nothing beats trapping in Int().
+        guard let date, date > now, date.timeIntervalSince(now) < 366 * 86_400 else { return "" }
         let minutes = Int(date.timeIntervalSince(now) / 60) + 1
         switch minutes {
         case ..<60: return "\(minutes)m"
@@ -39,7 +40,7 @@ enum Format {
 
     /// `40m` or `2h 5m`.
     static func duration(_ seconds: TimeInterval) -> String {
-        let minutes = max(Int(seconds / 60), 1)
+        let minutes = max(Int(min(seconds, 366 * 86_400) / 60), 1)
         return minutes < 60 ? "\(minutes)m" : "\(minutes / 60)h \(minutes % 60)m"
     }
 
@@ -54,7 +55,7 @@ enum Format {
 
     /// `just now`, `4m ago`, `2h ago`.
     static func ago(_ date: Date, from now: Date) -> String {
-        let minutes = Int(now.timeIntervalSince(date) / 60)
+        let minutes = Int(min(max(now.timeIntervalSince(date), 0), 366 * 86_400) / 60)
         return minutes < 1 ? "just now" : minutes < 60 ? "\(minutes)m ago" : "\(minutes / 60)h ago"
     }
 }

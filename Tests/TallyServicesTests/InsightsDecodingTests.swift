@@ -18,6 +18,11 @@ import TallyModels
         #expect(flat == Spend(cost: 1, tokensIn: 4, tokensOut: 6, requests: 0))
     }
 
+    @Test func `absurd counts clamp instead of crashing`() throws {
+        let spend = try CommandCodeAPI.decodeSpend(Data(#"{"summary":{"totalCost":1,"totalTokensIn":1e30,"totalTokensOut":-5,"totalCount":1e19}}"#.utf8))
+        #expect(spend == Spend(cost: 1, tokensIn: .max, tokensOut: 0, requests: .max))
+    }
+
     @Test func `a summary without a cost is unreadable`() {
         #expect(throws: FetchError.unreadable) { try CommandCodeAPI.decodeSpend(Data(#"{"summary":{}}"#.utf8)) }
     }
@@ -107,6 +112,14 @@ import TallyModels
     @Test func `idle, too little data, and readings from an older window`() {
         #expect(Pace.estimate(from: [sample(0, 2), sample(10, 2)], now: Date(timeIntervalSince1970: 600)) == .idle)
         #expect(Pace.estimate(from: [sample(0, 2), sample(2, 3)], now: Date(timeIntervalSince1970: 120)) == nil)
+        // Without resetsAt, a drop in use marks the reset: only the readings after it count.
+        let unknown = [10.0, 50, 3, 20].enumerated().map {
+            UsageSample(at: Date(timeIntervalSince1970: Double($0.offset) * 300), used: $0.element, cap: 100, resetsAt: nil)
+        }
+        guard case .capIn(let eta)? = Pace.estimate(from: unknown, now: Date(timeIntervalSince1970: 900)) else {
+            Issue.record("expected a cap estimate from the readings after the drop"); return
+        }
+        #expect(abs(eta - 80 / (17.0 / 300)) < 0.001)
         let older = Date(timeIntervalSince1970: 50_000)
         #expect(Pace.estimate(from: [sample(0, 9, reset: older), sample(10, 1)], now: Date(timeIntervalSince1970: 600)) == nil)
     }
