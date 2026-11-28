@@ -29,6 +29,8 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BINARY" "$APP/Contents/MacOS/Tally"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
+# App icon, rendered by Scripts/make-icon.swift (re-run it to change the design).
+cp Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
 
 # Version is 0.<commit count>, as in Vitals. Dev appends -dev.
 PB=/usr/libexec/PlistBuddy

@@ -1,0 +1,362 @@
+import SwiftUI
+import TallyModels
+import TallyState
+
+/// Tally's settings window, in Vitals' card layout: Accounts (live status, menu bar account,
+/// on/off, reorder, rename, replace key, remove), General (refresh, launch at login) and About.
+/// The window sizes itself to this content.
+public struct SettingsView: View {
+    @Environment(AccountStore.self) private var accounts
+    @Environment(UsageStore.self) private var usage
+    @Environment(LoginItem.self) private var loginItem
+    @State private var sheet: KeyFlow.Mode?
+    @State private var removing: Account?
+    private let appIcon: Image
+
+    /// `appIcon` is the app's own icon, passed in so this view stays free of AppKit.
+    public init(appIcon: Image) {
+        self.appIcon = appIcon
+    }
+
+    public var body: some View {
+        @Bindable var usage = usage
+        VStack(alignment: .leading, spacing: 0) {
+            header
+            Divider().opacity(0.5)
+            VStack(alignment: .leading, spacing: 16) {
+                accountsCard
+                generalCard
+                aboutCard
+            }
+            .padding(24)
+        }
+        .frame(width: 560)
+        .fixedSize(horizontal: false, vertical: true)
+        .sheet(item: $sheet) { mode in
+            KeyFlowSheet(mode: mode, accounts: accounts, usage: usage) { sheet = nil }
+        }
+        .confirmationDialog(
+            "Remove \(removing?.label ?? "this account")?",
+            isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
+            presenting: removing
+        ) { account in
+            Button("Remove Account", role: .destructive) { accounts.remove(account.id) }
+            Button("Cancel", role: .cancel) {}
+        } message: { _ in
+            Text("Tally deletes its key from your Keychain. The key itself stays active in Command Code.")
+        }
+    }
+
+    // MARK: Header
+
+    private var header: some View {
+        HStack(spacing: 12) {
+            appIcon
+                .resizable()
+                .frame(width: 52, height: 52)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Settings").font(.system(size: 22, weight: .bold))
+                Text(summary).font(.callout).foregroundStyle(.secondary).monospacedDigit()
+            }
+            Spacer()
+        }
+        .padding(.horizontal, 24)
+        .padding(.top, 30)
+        .padding(.bottom, 14)
+    }
+
+    private var summary: String {
+        let total = accounts.accounts.count
+        guard total > 0 else { return "Add an account to get started" }
+        let on = accounts.enabled.count
+        let counted = total == 1 ? "1 account" : "\(total) accounts"
+        return on == total ? counted : "\(counted), \(on) on"
+    }
+
+    // MARK: Accounts
+
+    private var accountsCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 9) {
+                IconTile(symbol: "person.2", tint: .blue)
+                Text("Accounts").font(.system(size: 13, weight: .semibold))
+                Spacer()
+                Button { sheet = .add } label: { Label("Add Account", systemImage: "plus") }
+                    .controlSize(.small)
+            }
+
+            if accounts.accounts.isEmpty {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("See each account's 5 hour, weekly and monthly usage in the menu bar.")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                    Button("Add Your First Account") { sheet = .add }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+                }
+            } else {
+                VStack(spacing: 6) {
+                    ForEach(accounts.accounts) { account in
+                        AccountRow(
+                            account: account,
+                            canReorder: accounts.accounts.count > 1,
+                            replaceKey: { sheet = .replace(account.id) },
+                            remove: { removing = account }
+                        )
+                    }
+                }
+                if accounts.accounts.count > 1 {
+                    Text("Drag accounts to reorder them. The account marked In menu bar is the one the menu bar shows.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .insetCard(fill: 0.35)
+    }
+
+    // MARK: General
+
+    private var generalCard: some View {
+        @Bindable var usage = usage
+        return Card(title: "General", symbol: "gearshape", tint: .gray) {
+            VStack(alignment: .leading, spacing: 12) {
+                row("Check usage", caption: "Tally also checks when you open the menu, and after the Mac wakes.") {
+                    Picker("Check usage", selection: $usage.refreshMinutes) {
+                        ForEach(UsageStore.refreshChoices, id: \.self) { Text("Every \($0) minutes").tag($0) }
+                    }
+                    .labelsHidden()
+                    .fixedSize()
+                }
+                Divider().opacity(0.5)
+                row("Launch at login", caption: loginItem.error ?? "Start Tally in the menu bar when you log in.") {
+                    Toggle("Launch at login", isOn: Binding(get: { loginItem.isEnabled }, set: { loginItem.set($0) }))
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                        .controlSize(.small)
+                }
+            }
+        }
+    }
+
+    private func row(_ label: String, caption: String, @ViewBuilder control: () -> some View) -> some View {
+        HStack(alignment: .center, spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(label).font(.system(size: 12.5))
+                Text(caption).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer()
+            control()
+        }
+    }
+
+    // MARK: About
+
+    private var aboutCard: some View {
+        HStack(spacing: 10) {
+            Text("Tally \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")")
+                .font(.caption.weight(.medium))
+            Text("Reads usage with your API keys. Keys stay in your Keychain.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            Spacer()
+            Link("Command Code Studio", destination: URL(string: "https://commandcode.ai/studio")!)
+                .font(.caption)
+        }
+        .padding(.horizontal, 4)
+    }
+}
+
+// MARK: - Account row
+
+private struct AccountRow: View {
+    @Environment(AccountStore.self) private var accounts
+    @Environment(UsageStore.self) private var usage
+    @Environment(\.openURL) private var openURL
+    let account: Account
+    let canReorder: Bool
+    let replaceKey: () -> Void
+    let remove: () -> Void
+    @State private var label = ""
+    @State private var isDropTarget = false
+    @FocusState private var editing: Bool
+
+    private var isFocused: Bool { accounts.focused?.id == account.id }
+    private var status: AccountStatus? { usage.statuses[account.id] }
+
+    var body: some View {
+        HStack(spacing: 10) {
+            if canReorder {
+                Image(systemName: "line.3.horizontal")
+                    .font(.caption)
+                    .foregroundStyle(.tertiary)
+                    .frame(width: 14)
+                    .help("Drag to reorder")
+                    .accessibilityHidden(true)
+            }
+            IconTile(symbol: "terminal", tint: account.isEnabled ? Style.tint(for: status?.error) : .secondary,
+                     size: 30, font: .system(size: 13, weight: .medium), cornerRadius: 8)
+
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 6) {
+                    TextField("Account name", text: $label)
+                        .textFieldStyle(.plain)
+                        .font(.system(size: 13, weight: .semibold))
+                        .focused($editing)
+                        .onSubmit(commit)
+                        .onChange(of: editing) { if !editing { commit() } }
+                        .fixedSize()
+                        .accessibilityLabel("Account name")
+                    if isFocused && accounts.enabled.count > 1 {
+                        Label("In menu bar", systemImage: "menubar.rectangle")
+                            .font(.caption2.weight(.semibold))
+                            .capsuleTag(.accentColor)
+                    }
+                    if let plan = usage.plans[account.id]?.plan {
+                        Text(plan.name).font(.caption2.weight(.semibold)).capsuleTag(.secondary, fill: 0.12)
+                    }
+                }
+                statusLine
+                Text(account.keyHint).font(.caption2).foregroundStyle(.tertiary).monospaced()
+            }
+
+            Spacer(minLength: 8)
+
+            Toggle("Track \(account.label)", isOn: Binding(get: { account.isEnabled }, set: { enabled in
+                Task { await usage.setEnabled(account.id, enabled) }
+            }))
+            .labelsHidden()
+            .toggleStyle(.switch)
+            .controlSize(.small)
+            .help(account.isEnabled ? "Stop checking this account" : "Start checking this account")
+
+            Menu {
+                Button("Show in Menu Bar") { accounts.focusedID = account.id }
+                    .disabled(isFocused || !account.isEnabled)
+                Button("Rename") { editing = true }
+                Button("Check Now") { Task { await usage.recheck(account.id) } }
+                    .disabled(!account.isEnabled)
+                if let studio = usage.studioURL(for: account.id) {
+                    Button("Open in Command Code Studio") { openURL(studio) }
+                }
+                Divider()
+                Button("Replace Key…", action: replaceKey)
+                Button("Remove…", role: .destructive, action: remove)
+            } label: {
+                Image(systemName: "ellipsis.circle").font(.system(size: 14))
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .accessibilityLabel("More actions for \(account.label)")
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 9)
+        .background(
+            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                .fill(isDropTarget ? AnyShapeStyle(Color.accentColor.opacity(0.12)) : AnyShapeStyle(.quaternary.opacity(0.3)))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                .strokeBorder(isDropTarget ? AnyShapeStyle(Color.accentColor.opacity(0.6)) : AnyShapeStyle(.separator.opacity(0.4)))
+        )
+        .opacity(account.isEnabled ? 1 : 0.65)
+        .contentShape(Rectangle())
+        .draggable(account.id.uuidString) {
+            Label(account.label, systemImage: "terminal").padding(6)
+        }
+        .dropDestination(for: String.self) { items, _ in
+            guard canReorder, let id = items.first.flatMap(UUID.init(uuidString:)) else { return false }
+            accounts.move(id, before: account.id)
+            return true
+        } isTargeted: { isDropTarget = $0 && canReorder }
+        .onAppear { label = account.label }
+        .onChange(of: account.label) { label = account.label }
+    }
+
+    /// Live usage when the account reads fine; otherwise what is wrong and what to do about it.
+    @ViewBuilder
+    private var statusLine: some View {
+        if !account.isEnabled {
+            Text("Off. Turn it on to check usage.").font(.caption).foregroundStyle(.secondary)
+        } else if let error = status?.error {
+            Label(Self.advice(for: error), systemImage: error == .revoked ? "key.slash" : "exclamationmark.triangle.fill")
+                .font(.caption)
+                .foregroundStyle(Style.tint(for: error))
+        } else if let reading = status?.usage {
+            Text(Self.summary(reading, monthly: usage.monthly(for: account.id)))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .monospacedDigit()
+        } else {
+            Text("Checking…").font(.caption).foregroundStyle(.secondary)
+        }
+    }
+
+    static func summary(_ reading: Usage, monthly: UsageWindow?) -> String {
+        var parts: [String] = []
+        if let fiveHour = reading.fiveHour { parts.append("\(fiveHour.percent)% of 5 hour") }
+        if let weekly = reading.weekly { parts.append("\(weekly.percent)% of week") }
+        parts.append("\(Format.dollars(reading.monthlyRemaining)) left this month")
+        return parts.joined(separator: " · ")
+    }
+
+    /// What happened and how to fix it, in one line.
+    static func advice(for error: FetchError) -> String {
+        switch error {
+        case .revoked: "Command Code no longer accepts this key. Replace the key to keep tracking."
+        case .keychain: "Tally can't read the key from your Keychain. Check now and choose Always Allow."
+        case .offline: "Can't reach Command Code. Tally tries again on the next check."
+        case .server(let code): "Command Code had a problem (error \(code)). Tally tries again on the next check."
+        case .unreadable: "Command Code changed how it reports usage. A Tally update will fix this."
+        }
+    }
+
+    private func commit() {
+        accounts.rename(account.id, to: label)
+        label = accounts.accounts.first { $0.id == account.id }?.label ?? label
+    }
+}
+
+// MARK: - Add and replace
+
+/// "Add Account" and "Replace Key" share the onboarding key entry.
+private struct KeyFlowSheet: View {
+    @State private var flow: KeyFlow
+    private let close: () -> Void
+
+    init(mode: KeyFlow.Mode, accounts: AccountStore, usage: UsageStore, close: @escaping () -> Void) {
+        _flow = State(initialValue: KeyFlow(mode: mode, accounts: accounts, usage: usage))
+        self.close = close
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            if case .saved(let account) = flow.phase {
+                HStack(spacing: 12) {
+                    IconTile(symbol: "checkmark.seal.fill", tint: .green, size: 36, font: .system(size: 16, weight: .medium), cornerRadius: 9)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(flow.mode == .add ? "\(account.label) added" : "Key replaced for \(account.label)")
+                            .font(.system(size: 15, weight: .semibold))
+                        Text("Usage shows in the menu bar.").font(.callout).foregroundStyle(.secondary)
+                    }
+                }
+                HStack {
+                    if flow.mode == .add { Button("Add Another Account") { flow.reset() } }
+                    Spacer()
+                    Button("Done", action: close)
+                        .buttonStyle(.borderedProminent)
+                        .keyboardShortcut(.defaultAction)
+                }
+            } else {
+                KeyEntryView(flow: flow, cancel: close)
+            }
+        }
+        .padding(20)
+        .frame(width: 460)
+    }
+}

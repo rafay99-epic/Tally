@@ -51,7 +51,7 @@ public final class KeyFlow {
         do {
             reading = try await usage.probe(key: key)
         } catch {
-            phase = .failed(error == .revoked ? "Command Code rejected this key." : error.message)
+            phase = .failed(Self.message(for: error))
             return
         }
         let (snapshot, plan) = reading
@@ -74,7 +74,20 @@ public final class KeyFlow {
             label = ""
             phase = .saved(account)
         } catch {
-            phase = .failed(error == .duplicate ? "This key is already added." : "Could not save the key to the Keychain.")
+            phase = .failed(error == .duplicate
+                ? "This key is already in Tally. Paste a key for a different account."
+                : "Tally couldn't save the key to your Keychain. Try again, and allow access if macOS asks.")
+        }
+    }
+
+    /// What went wrong while checking a key, and what to do next.
+    static func message(for error: FetchError) -> String {
+        switch error {
+        case .revoked: "Command Code didn't accept this key. Check that you copied all of it, or create a new one in Command Code Studio."
+        case .offline: "Can't reach Command Code. Check your internet connection and try again."
+        case .server(let code): "Command Code had a problem (error \(code)). Try again in a minute."
+        case .keychain: "Tally couldn't use your Keychain. Try again, and allow access if macOS asks."
+        case .unreadable: "Command Code answered in a way Tally doesn't understand yet. Check for a Tally update."
         }
     }
 

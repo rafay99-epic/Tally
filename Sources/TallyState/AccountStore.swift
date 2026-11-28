@@ -76,6 +76,13 @@ public final class AccountStore {
         persist()
     }
 
+    /// Moves `id` to just before `target`, for drag and drop. Dropping on itself does nothing.
+    public func move(_ id: UUID, before target: UUID) {
+        guard id != target, let from = accounts.firstIndex(where: { $0.id == id }),
+              let to = accounts.firstIndex(where: { $0.id == target }) else { return }
+        move(fromOffsets: [from], toOffset: to)
+    }
+
     /// Removes the account and deletes its key from the Keychain.
     public func remove(_ id: UUID) {
         accounts.removeAll { $0.id == id }

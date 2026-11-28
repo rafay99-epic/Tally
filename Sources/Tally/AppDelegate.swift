@@ -45,6 +45,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 try? await Task.sleep(for: .seconds(1))
                 self?.statusItem?.showPanel()
             }
+        } else if CommandLine.arguments.contains("--show-settings") {
+            windows.showSettings()
         } else if accounts.accounts.isEmpty {
             windows.showOnboarding()
         }
@@ -58,7 +60,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        windows.showAccountsOrOnboarding()
+        windows.showSettingsOrOnboarding()
         return false
     }
 }

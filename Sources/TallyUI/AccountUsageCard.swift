@@ -43,6 +43,7 @@ struct AccountUsageCard: View {
                     }
                     .foregroundStyle(.secondary)
                     .help("Open usage in Command Code Studio")
+                    .accessibilityLabel("Open \(account.label) in Command Code Studio")
                 }
             }
 

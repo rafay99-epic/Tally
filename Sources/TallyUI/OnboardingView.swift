@@ -7,10 +7,13 @@ public struct OnboardingView: View {
     @Environment(UsageStore.self) private var usage
     @State private var flow: KeyFlow
     @State private var started = false
+    private let appIcon: Image
     private let done: () -> Void
 
-    public init(accounts: AccountStore, usage: UsageStore, done: @escaping () -> Void) {
+    /// `appIcon` is the app's own icon, passed in so this view stays free of AppKit.
+    public init(accounts: AccountStore, usage: UsageStore, appIcon: Image, done: @escaping () -> Void) {
         _flow = State(initialValue: KeyFlow(accounts: accounts, usage: usage))
+        self.appIcon = appIcon
         self.done = done
     }
 
@@ -34,8 +37,14 @@ public struct OnboardingView: View {
 
     private var welcome: some View {
         VStack(alignment: .leading, spacing: 16) {
-            header(symbol: "gauge.with.dots.needle.33percent", tint: .accentColor, title: "Welcome to Tally",
-                   subtitle: "Command Code usage for every account, right in your menu bar.")
+            HStack(alignment: .center, spacing: 14) {
+                appIcon.resizable().frame(width: 64, height: 64).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Welcome to Tally").font(.system(size: 22, weight: .bold))
+                    Text("Command Code usage for every account, right in your menu bar.")
+                        .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+            }
             VStack(alignment: .leading, spacing: 10) {
                 feature("menubar.rectangle", "5 hour usage of the account you pick, always visible")
                 feature("chart.bar.xaxis", "Weekly and monthly limits with reset times, one click away")

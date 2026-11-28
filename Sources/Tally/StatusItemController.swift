@@ -74,7 +74,7 @@ final class StatusItemController: NSObject {
         let panel = UsagePanel(
             openAccounts: { [weak self] in
                 self?.popover.performClose(nil)
-                self?.windows.showAccountsOrOnboarding()
+                self?.windows.showSettingsOrOnboarding()
             },
             quit: { NSApp.terminate(nil) }
         )
@@ -101,8 +101,8 @@ final class StatusItemController: NSObject {
             menu.addItem(entry)
         }
         if !accounts.enabled.isEmpty { menu.addItem(.separator()) }
-        menu.addItem(action("Refresh", #selector(refresh), key: "r"))
-        menu.addItem(action(accounts.accounts.isEmpty ? "Add Account…" : "Accounts…", #selector(openAccounts), key: ","))
+        menu.addItem(action("Check Usage Now", #selector(refresh), key: "r"))
+        menu.addItem(action(accounts.accounts.isEmpty ? "Add Account…" : "Settings…", #selector(openAccounts), key: ","))
         menu.addItem(.separator())
         menu.addItem(NSMenuItem(title: "Quit Tally", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
         // Attach only for this click so a left click keeps opening the panel.
@@ -126,6 +126,6 @@ final class StatusItemController: NSObject {
     }
 
     @objc private func openAccounts() {
-        windows.showAccountsOrOnboarding()
+        windows.showSettingsOrOnboarding()
     }
 }

@@ -126,7 +126,7 @@ public struct UsagePanel: View {
     private var actions: some View {
         HStack(spacing: 8) {
             Button(action: openAccounts) {
-                Label("Accounts", systemImage: "person.2")
+                Label("Settings", systemImage: "gearshape")
                     .font(.system(size: 12, weight: .medium))
             }
             Spacer()
@@ -134,11 +134,13 @@ public struct UsagePanel: View {
                 Image(systemName: "arrow.clockwise").font(.system(size: 12))
             }
             .disabled(usage.isRefreshing || accounts.enabled.isEmpty)
-            .help("Refresh now")
+            .help("Check usage now")
+            .accessibilityLabel("Check usage now")
             Button(action: quit) {
                 Image(systemName: "power").font(.system(size: 12))
             }
             .help("Quit Tally")
+            .accessibilityLabel("Quit Tally")
         }
         .controlSize(.small)
     }

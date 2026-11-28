@@ -10,10 +10,12 @@ struct KeyEntryView: View {
     var body: some View {
         Card(title: flow.mode == .add ? "Command Code API key" : "New API key", symbol: "key.horizontal", tint: .accentColor) {
             VStack(alignment: .leading, spacing: 10) {
+                Text("API key").font(.caption.weight(.medium)).foregroundStyle(.secondary)
                 HStack(spacing: 6) {
                     SecureField("user_…", text: $flow.key)
                         .textFieldStyle(.roundedBorder)
                         .onSubmit(submit)
+                        .accessibilityLabel("API key")
                     PasteButton(payloadType: String.self) { strings in
                         if let pasted = strings.first { flow.key = pasted }
                     }
@@ -21,14 +23,17 @@ struct KeyEntryView: View {
                     .help("Paste from the clipboard")
                 }
                 if flow.mode == .add {
-                    TextField("Label (optional, defaults to the plan name)", text: $flow.label)
+                    Text("Name (optional)").font(.caption.weight(.medium)).foregroundStyle(.secondary)
+                    TextField("Uses the plan name, like GOAT", text: $flow.label)
                         .textFieldStyle(.roundedBorder)
                         .onSubmit(submit)
+                        .accessibilityLabel("Account name")
                 }
                 if case .failed(let message) = flow.phase {
                     Label(message, systemImage: "exclamationmark.triangle.fill")
                         .font(.caption)
                         .foregroundStyle(.red)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
         }
@@ -50,7 +55,7 @@ struct KeyEntryView: View {
             if let cancel {
                 Button("Cancel", action: cancel).keyboardShortcut(.cancelAction)
             }
-            Button("Save", action: submit)
+            Button("Check and Save", action: submit)
                 .buttonStyle(.borderedProminent)
                 .keyboardShortcut(.defaultAction)
                 .disabled(!flow.canSubmit)
