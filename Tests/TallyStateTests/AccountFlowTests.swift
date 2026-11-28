@@ -104,6 +104,23 @@ import TallyModels
         #expect(h.usage.statuses[a.id] == .ready(reading()))
     }
 
+    @Test func `a fetch that started before a reset does not bring the old readings back`() async throws {
+        let h = Harness()
+        let a = try h.add("user_aaaaaaaaaaaa", label: "Work")
+        h.api.setUsage("user_aaaaaaaaaaaa", .success(reading(at: h.clock.now)))
+        h.api.hold()
+        let refresh = Task { await h.usage.refresh() }
+        while !h.api.isHeld { await Task.yield() }
+
+        h.usage.resetReadings(for: a.id)
+        h.api.release()
+        await refresh.value
+
+        #expect(h.usage.statuses[a.id] == nil)
+        #expect(h.usage.sparkline(for: a.id).isEmpty)
+        #expect(h.usage.isRefreshing == false)
+    }
+
     @Test func `replacing a key forgets the old key's Studio handle, spend and history`() async throws {
         let h = Harness()
         let a = try h.add("user_aaaaaaaaaaaa", label: "Work")

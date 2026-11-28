@@ -18,8 +18,26 @@ final class FakeAPI: UsageFetching, @unchecked Sendable {
     /// The same spend for the period and for today; tests only need one number.
     func setSpend(_ key: String, _ spend: Spend) { lock.withLock { spendAnswers[key] = spend } }
 
+    private var holding = false
+    private var held: CheckedContinuation<Void, Never>?
+
+    /// Makes the next usage requests wait until `release()`, to test what happens mid-fetch.
+    func hold() { lock.withLock { holding = true } }
+    var isHeld: Bool { lock.withLock { held != nil } }
+    func release() {
+        let waiting = lock.withLock { () -> CheckedContinuation<Void, Never>? in
+            holding = false
+            defer { held = nil }
+            return held
+        }
+        waiting?.resume()
+    }
+
     func usage(key: String) async throws(FetchError) -> Usage {
         let answer = lock.withLock { usageCalls.append(key); return usageAnswers[key] ?? .failure(.revoked) }
+        if lock.withLock({ holding }) {
+            await withCheckedContinuation { continuation in lock.withLock { held = continuation } }
+        }
         return try answer.get()
     }
 

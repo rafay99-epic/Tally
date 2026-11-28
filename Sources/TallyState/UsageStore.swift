@@ -49,6 +49,9 @@ public final class UsageStore {
     /// The latest history write. Each write waits for the one before it, so an older snapshot
     /// can never land after a newer one.
     @ObservationIgnored private var lastSave: Task<Void, Never>?
+    /// Bumped when an account's readings are reset. A fetch that started before the reset still
+    /// holds the old key's results, and they must not be applied.
+    @ObservationIgnored private var generation: [UUID: Int] = [:]
 
     public init(
         accounts: AccountStore,
@@ -156,6 +159,7 @@ public final class UsageStore {
         // Only a refresh that sends requests counts as "Updated".
         if full { lastRefresh = started }
         inFlight.formUnion(ids)
+        let startedGeneration = generation
         let jobs = ids.map { id in
             (id: id, wantsPlan: planCheckedAt[id].map { started.timeIntervalSince($0) > Self.subscriptionTTL } ?? true)
         }
@@ -173,7 +177,8 @@ public final class UsageStore {
         }
 
         let known = Set(accounts.accounts.map(\.id))
-        for reading in readings where known.contains(reading.id) {
+        for reading in readings
+        where known.contains(reading.id) && generation[reading.id] == startedGeneration[reading.id] {
             apply(reading, at: started)
         }
         inFlight.subtract(ids)
@@ -289,6 +294,7 @@ public final class UsageStore {
     /// Forgets everything read for an account: after its key is replaced, the old key's readings,
     /// spend, Studio handle and history belong to a different account.
     public func resetReadings(for id: UUID) {
+        generation[id, default: 0] += 1
         statuses[id] = nil
         plans[id] = nil
         spend[id] = nil
