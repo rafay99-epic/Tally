@@ -46,6 +46,9 @@ public final class UsageStore {
     private let now: @Sendable () -> Date
     @ObservationIgnored private var planCheckedAt: [UUID: Date] = [:]
     @ObservationIgnored private var loop: Task<Void, Never>?
+    /// The latest history write. Each write waits for the one before it, so an older snapshot
+    /// can never land after a newer one.
+    @ObservationIgnored private var lastSave: Task<Void, Never>?
 
     public init(
         accounts: AccountStore,
@@ -148,9 +151,10 @@ public final class UsageStore {
 
     private func fetch(_ ids: [UUID], full: Bool) async {
         let ids = ids.filter { !inFlight.contains($0) }
-        let started = now()
-        if full { lastRefresh = started }
         guard !ids.isEmpty else { return }
+        let started = now()
+        // Only a refresh that sends requests counts as "Updated".
+        if full { lastRefresh = started }
         inFlight.formUnion(ids)
         let jobs = ids.map { id in
             (id: id, wantsPlan: planCheckedAt[id].map { started.timeIntervalSince($0) > Self.subscriptionTTL } ?? true)
@@ -194,7 +198,11 @@ public final class UsageStore {
     private func saveHistory() {
         guard let historyStore else { return }
         let snapshot = history
-        Task.detached(priority: .utility) { historyStore.save(snapshot) }
+        let previous = lastSave
+        lastSave = Task.detached(priority: .utility) {
+            await previous?.value
+            historyStore.save(snapshot)
+        }
     }
 
     private func apply(_ reading: Reading, at time: Date) {
