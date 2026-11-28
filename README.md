@@ -47,8 +47,8 @@ is built ad-hoc and not notarized.
 | --- | --- | --- |
 | `TallyModels` | Value types: `Account`, `Usage`, `UsageWindow`, `Subscription`, `Plan`, `FetchError` | Foundation |
 | `TallyServices` | `CommandCodeAPI`, `Keychain`, `PreferencesStore`, `CLILogin` (read-only), `KeyHint` | Models |
-| `TallyState` | `AccountStore`, `UsageStore` (refresh policy), `KeyFlow` (paste, validate, save), `LoginItem` | Models, Services |
-| `TallyUI` | SwiftUI views: `UsagePanel`, `OnboardingView`, `AccountsView` | Models, State |
+| `TallyState` | `AccountStore`, `UsageStore` (refresh policy, pace, spend), `ModelUsageStore`, `KeyFlow` (paste, validate, save), `LoginItem` | Models, Services |
+| `TallyUI` | SwiftUI views: `UsagePanel`, `AccountUsageCard`, `ModelsSection`, `OnboardingView`, `SettingsView` | Models, State |
 | `Tally` | App: entry point, status item, popover, windows; builds the live services | all of the above |
 
 Views never call services. Services never import SwiftUI or AppKit. Live services are created in
