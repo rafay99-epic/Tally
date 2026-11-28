@@ -99,8 +99,10 @@ public struct CommandCodeAPI: UsageFetching {
 
     static func decodeHandle(_ data: Data) throws(FetchError) -> String? {
         guard let body = try? JSONDecoder().decode(Envelope<WhoamiBody>.self, from: data) else { throw .unreadable }
-        let handle = body.payload.org?.login ?? body.payload.user?.userName
-        return handle?.isEmpty == false ? handle : nil
+        // The handle becomes a URL path segment, so accept only what a Command Code handle can be.
+        guard let handle = body.payload.org?.login ?? body.payload.user?.userName,
+              handle.wholeMatch(of: /[A-Za-z0-9][A-Za-z0-9._-]{0,63}/) != nil else { return nil }
+        return handle
     }
 }
 

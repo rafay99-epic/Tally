@@ -26,6 +26,8 @@ import TallyModels
         #expect(try CommandCodeAPI.decodeHandle(Data(#"{"user":{"userName":"rafay"},"org":{"login":"syntax"}}"#.utf8)) == "syntax")
         #expect(try CommandCodeAPI.decodeHandle(Data(#"{"data":{"user":{"userName":"rafay"},"org":null}}"#.utf8)) == "rafay")
         #expect(try CommandCodeAPI.decodeHandle(Data(#"{"user":{}}"#.utf8)) == nil)
+        #expect(try CommandCodeAPI.decodeHandle(Data(#"{"user":{"userName":"../evil?x=1"}}"#.utf8)) == nil)
+        #expect(try CommandCodeAPI.decodeHandle(Data(#"{"user":{"userName":"rafay.99_dev"}}"#.utf8)) == "rafay.99_dev")
     }
 }
 
