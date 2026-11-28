@@ -113,15 +113,29 @@ jobs:
           xcrun notarytool submit build/Tally.dmg --key "$KEY" --key-id "$APPLE_API_KEY_ID" \
             --issuer "$APPLE_API_ISSUER_ID" --wait
           xcrun stapler staple build/Tally.dmg
+          echo "NOTARIZED=1" >> "$GITHUB_ENV"
 
       - name: Remove pulled secrets
         if: always()
         run: rm -rf "$RUNNER_TEMP/envpilot"
 
+      # A build that isn't signed and notarized still publishes, but as a prerelease marked
+      # "(unsigned)", so it can't pass for a proper release. A re-run replaces the DMG on the
+      # existing release instead of failing on the tag.
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "v$TALLY_VERSION" build/Tally.dmg \
-            --title "Tally $TALLY_VERSION" \
-            --generate-notes
+          TAG="v$TALLY_VERSION"
+          TITLE="Tally $TALLY_VERSION"
+          FLAGS=()
+          if [ "${NOTARIZED:-0}" != "1" ]; then
+            TITLE="$TITLE (unsigned)"
+            FLAGS+=(--prerelease)
+            echo "::warning::Publishing $TAG as an unsigned prerelease."
+          fi
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" build/Tally.dmg --clobber
+          else
+            gh release create "$TAG" build/Tally.dmg --title "$TITLE" --generate-notes "${FLAGS[@]}"
+          fi
