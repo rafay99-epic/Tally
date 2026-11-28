@@ -79,7 +79,8 @@ jobs:
       # Files land outside the checkout, so nothing secret can be committed or uploaded by accident.
       - name: Pull signing secrets from Envpilot
         if: env.ENVPILOT_TOKEN != ''
-        uses: rafay99-epic/envpilot-action@v1
+        # Pinned to a commit: this job holds the signing secrets. Dependabot bumps it.
+        uses: rafay99-epic/envpilot-action@f2ad317d8dab64a3d473f62297579b3bd681b993 # v1.2.0
         with:
           token: ${{ secrets.ENVPILOT_TOKEN }}
           environment: production
