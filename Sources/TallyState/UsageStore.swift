@@ -10,14 +10,21 @@ import TallyServices
 /// - Offline, server and Keychain errors keep the last good reading on screen as `.stale`.
 /// - Subscriptions are re-read every 6 hours, not every tick.
 /// - Disabled accounts are never fetched.
+/// - Each good reading's 5 hour window is kept for a day, for sparklines and pace.
 @MainActor @Observable
 public final class UsageStore {
     public static let refreshChoices = [2, 5, 15]
     static let subscriptionTTL: TimeInterval = 6 * 3600
     static let staleAfter: TimeInterval = 60
+    static let historySpan: TimeInterval = 24 * 3600
 
     public private(set) var statuses: [UUID: AccountStatus] = [:]
     public private(set) var plans: [UUID: PlanInfo] = [:]
+    public private(set) var spend: [UUID: AccountSpend] = [:]
+    /// Studio handle per account, for its usage page link.
+    public private(set) var handles: [UUID: String] = [:]
+    /// The last day of 5 hour readings per account, oldest first.
+    public private(set) var history: [UUID: [UsageSample]] = [:]
     /// When the last full refresh started. Single-account re-checks leave it alone.
     public private(set) var lastRefresh: Date?
     public private(set) var inFlight: Set<UUID> = []
@@ -35,6 +42,7 @@ public final class UsageStore {
     private let fetcher: any UsageFetching
     private let keys: any KeyStoring
     private let prefs: PreferencesStore
+    private let historyStore: (any HistoryStoring)?
     private let now: @Sendable () -> Date
     @ObservationIgnored private var planCheckedAt: [UUID: Date] = [:]
     @ObservationIgnored private var loop: Task<Void, Never>?
@@ -44,13 +52,16 @@ public final class UsageStore {
         fetcher: any UsageFetching,
         keys: any KeyStoring,
         prefs: PreferencesStore,
+        history: (any HistoryStoring)? = nil,
         now: @escaping @Sendable () -> Date = Date.init
     ) {
         self.accounts = accounts
         self.fetcher = fetcher
         self.keys = keys
         self.prefs = prefs
+        self.historyStore = history
         self.now = now
+        self.history = history?.load() ?? [:]
         refreshMinutes = Self.refreshChoices.contains(prefs.refreshMinutes) ? prefs.refreshMinutes : 5
     }
 
@@ -117,12 +128,12 @@ public final class UsageStore {
     }
 
     /// Records a reading taken by `probe` so a new account shows numbers without a second request.
+    /// The plan is not marked as checked, so the next refresh also reads the Studio handle and spend.
     public func seed(_ id: UUID, usage: Usage, plan: PlanInfo?) {
         statuses[id] = .ready(usage)
-        if let plan {
-            plans[id] = plan
-            planCheckedAt[id] = usage.fetchedAt
-        }
+        if let plan { plans[id] = plan }
+        record(usage, for: id)
+        saveHistory()
     }
 
     private struct Reading: Sendable {
@@ -130,6 +141,9 @@ public final class UsageStore {
         let usage: Result<Usage, FetchError>
         /// Nil when the plan was not due. `.success(nil)` means free tier.
         let plan: Result<Subscription?, FetchError>?
+        var spend = AccountSpend(period: nil, today: nil)
+        /// Read alongside the plan; nil when not due or when the lookup failed.
+        var handle: String?
     }
 
     private func fetch(_ ids: [UUID], full: Bool) async {
@@ -144,9 +158,10 @@ public final class UsageStore {
 
         let fetcher = fetcher
         let keys = keys
+        let today = Calendar.current.startOfDay(for: started)
         let readings = await withTaskGroup(of: Reading.self) { group in
             for job in jobs {
-                group.addTask { await Self.read(job.id, wantsPlan: job.wantsPlan, keys: keys, fetcher: fetcher) }
+                group.addTask { await Self.read(job.id, wantsPlan: job.wantsPlan, today: today, keys: keys, fetcher: fetcher) }
             }
             var all: [Reading] = []
             for await reading in group { all.append(reading) }
@@ -160,12 +175,34 @@ public final class UsageStore {
         inFlight.subtract(ids)
         statuses = statuses.filter { known.contains($0.key) }
         plans = plans.filter { known.contains($0.key) }
+        spend = spend.filter { known.contains($0.key) }
+        handles = handles.filter { known.contains($0.key) }
+        history = history.filter { known.contains($0.key) }
+        saveHistory()
+    }
+
+    /// Adds a 5 hour reading to the account's history and drops readings older than a day.
+    private func record(_ usage: Usage, for id: UUID) {
+        guard let window = usage.fiveHour else { return }
+        var samples = history[id, default: []]
+        samples.append(UsageSample(at: usage.fetchedAt, used: window.used, cap: window.cap, resetsAt: window.resetsAt))
+        let cutoff = now().addingTimeInterval(-Self.historySpan)
+        samples.removeAll { $0.at < cutoff }
+        history[id] = samples
+    }
+
+    private func saveHistory() {
+        guard let historyStore else { return }
+        let snapshot = history
+        Task.detached(priority: .utility) { historyStore.save(snapshot) }
     }
 
     private func apply(_ reading: Reading, at time: Date) {
         switch reading.usage {
         case .success(let usage):
             statuses[reading.id] = .ready(usage)
+            record(usage, for: reading.id)
+            spend[reading.id] = reading.spend.merged(over: spend[reading.id])
         case .failure(let error):
             // A revoked key's old numbers would mislead; anything else keeps them.
             let previous = error == .revoked ? nil : statuses[reading.id]?.usage
@@ -175,12 +212,13 @@ public final class UsageStore {
             plans[reading.id] = subscription.map(PlanInfo.subscribed) ?? .free
             planCheckedAt[reading.id] = time
         }
+        if let handle = reading.handle { handles[reading.id] = handle }
     }
 
     /// One account's Keychain read and requests, off the main actor so a Keychain prompt never
     /// blocks the UI. No saved key reads as revoked; a refused Keychain read does not.
     private nonisolated static func read(
-        _ id: UUID, wantsPlan: Bool, keys: any KeyStoring, fetcher: any UsageFetching
+        _ id: UUID, wantsPlan: Bool, today: Date, keys: any KeyStoring, fetcher: any UsageFetching
     ) async -> Reading {
         let key: String
         do {
@@ -191,11 +229,17 @@ public final class UsageStore {
         }
         let usage: Result<Usage, FetchError>
         do { usage = .success(try await fetcher.usage(key: key)) } catch { usage = .failure(error) }
-        // Skip the plan when usage failed: the same error would come back.
-        guard wantsPlan, case .success = usage else { return Reading(id: id, usage: usage, plan: nil) }
+        // Everything else is best effort, and skipped when usage failed: the same error would come back.
+        guard case .success = usage else { return Reading(id: id, usage: usage, plan: nil) }
+        var spend = AccountSpend(period: nil, today: nil)
+        do { spend.period = try await fetcher.spend(key: key, since: nil) } catch {}
+        do { spend.today = try await fetcher.spend(key: key, since: today) } catch {}
+        guard wantsPlan else { return Reading(id: id, usage: usage, plan: nil, spend: spend) }
         let plan: Result<Subscription?, FetchError>
         do { plan = .success(try await fetcher.subscription(key: key)) } catch { plan = .failure(error) }
-        return Reading(id: id, usage: usage, plan: plan)
+        var handle: String?
+        do { handle = try await fetcher.handle(key: key) } catch {}
+        return Reading(id: id, usage: usage, plan: plan, spend: spend, handle: handle)
     }
 
     // MARK: Derived
@@ -203,6 +247,38 @@ public final class UsageStore {
     /// Monthly credits as a window, sized from the API's grant or the account's plan.
     public func monthly(for id: UUID) -> UsageWindow? {
         statuses[id]?.usage?.monthlyWindow(plan: plans[id]?.plan, periodEnd: plans[id]?.periodEnd)
+    }
+
+    /// Where the account's 5 hour window is heading, from the last hour of readings.
+    public func pace(for id: UUID, at time: Date) -> Pace? {
+        Pace.estimate(from: history[id] ?? [], now: time)
+    }
+
+    /// 5 hour usage over the last day, 0...1, for the account's sparkline.
+    public func sparkline(for id: UUID) -> [Double] {
+        (history[id] ?? []).map(\.fraction)
+    }
+
+    /// With two or more enabled accounts reading fine, the one with the most 5 hour room left
+    /// (ties go to the one with more weekly room). The account to switch to next.
+    public var roomiestAccountID: UUID? {
+        let candidates = accounts.enabled.compactMap { account -> (UUID, Double, Double)? in
+            guard case .ready(let usage)? = statuses[account.id], let fiveHour = usage.fiveHour else { return nil }
+            return (account.id, 1 - fiveHour.fraction, 1 - (usage.weekly?.fraction ?? 0))
+        }
+        guard candidates.count > 1 else { return nil }
+        return candidates.max { ($0.1, $0.2) < ($1.1, $1.2) }?.0
+    }
+
+    /// Spent today across enabled accounts. Nil until at least one account reports it.
+    public var todayCost: Double? {
+        let costs = accounts.enabled.compactMap { spend[$0.id]?.today?.cost }
+        return costs.isEmpty ? nil : costs.reduce(0, +)
+    }
+
+    /// The account's usage page in Command Code Studio, once its handle is known.
+    public func studioURL(for id: UUID) -> URL? {
+        handles[id].flatMap { URL(string: "https://commandcode.ai")?.appending(path: $0).appending(path: "settings/usage") }
     }
 
     /// What the status item shows: the focused account's 5 hour window.

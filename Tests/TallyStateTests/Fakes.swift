@@ -8,11 +8,15 @@ final class FakeAPI: UsageFetching, @unchecked Sendable {
     private let lock = NSLock()
     private var usageAnswers: [String: Result<Usage, FetchError>] = [:]
     private var planAnswers: [String: Result<Subscription?, FetchError>] = [:]
+    private var spendAnswers: [String: Spend] = [:]
+    private(set) var spendCalls: [(key: String, since: Date?)] = []
     private(set) var usageCalls: [String] = []
     private(set) var planCalls: [String] = []
 
     func setUsage(_ key: String, _ answer: Result<Usage, FetchError>) { lock.withLock { usageAnswers[key] = answer } }
     func setPlan(_ key: String, _ answer: Result<Subscription?, FetchError>) { lock.withLock { planAnswers[key] = answer } }
+    /// The same spend for the period and for today; tests only need one number.
+    func setSpend(_ key: String, _ spend: Spend) { lock.withLock { spendAnswers[key] = spend } }
 
     func usage(key: String) async throws(FetchError) -> Usage {
         let answer = lock.withLock { usageCalls.append(key); return usageAnswers[key] ?? .failure(.revoked) }
@@ -23,6 +27,14 @@ final class FakeAPI: UsageFetching, @unchecked Sendable {
         let answer = lock.withLock { planCalls.append(key); return planAnswers[key] ?? .success(nil) }
         return try answer.get()
     }
+
+    func spend(key: String, since: Date?) async throws(FetchError) -> Spend {
+        let answer = lock.withLock { spendCalls.append((key, since)); return spendAnswers[key] }
+        guard let answer else { throw .server(500) }
+        return answer
+    }
+
+    func handle(key: String) async throws(FetchError) -> String? { "handle-\(key.suffix(4))" }
 }
 
 final class MemoryKeys: KeyStoring, @unchecked Sendable {

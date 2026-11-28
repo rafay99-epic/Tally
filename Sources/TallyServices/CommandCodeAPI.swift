@@ -6,6 +6,10 @@ public protocol UsageFetching: Sendable {
     func usage(key: String) async throws(FetchError) -> Usage
     /// Nil means the account has no subscription (free tier).
     func subscription(key: String) async throws(FetchError) -> Subscription?
+    /// Spend since `since`, or over the current billing period when nil.
+    func spend(key: String, since: Date?) async throws(FetchError) -> Spend
+    /// The account's Studio handle (organization login, else user name), for its usage page link.
+    func handle(key: String) async throws(FetchError) -> String?
 }
 
 /// Command Code's billing API, the same undocumented `/alpha` routes the `cmd` CLI calls with its key.
@@ -28,8 +32,17 @@ public struct CommandCodeAPI: UsageFetching {
         try Self.decodeSubscription(await get("alpha/billing/subscriptions", key: key))
     }
 
-    private func get(_ path: String, key: String) async throws(FetchError) -> Data {
-        var request = URLRequest(url: base.appending(path: path), timeoutInterval: 15)
+    public func spend(key: String, since: Date?) async throws(FetchError) -> Spend {
+        let query = since.map { [URLQueryItem(name: "since", value: $0.formatted(.iso8601))] } ?? []
+        return try Self.decodeSpend(await get("alpha/usage/summary", query: query, key: key))
+    }
+
+    public func handle(key: String) async throws(FetchError) -> String? {
+        try Self.decodeHandle(await get("alpha/whoami", key: key))
+    }
+
+    private func get(_ path: String, query: [URLQueryItem] = [], key: String) async throws(FetchError) -> Data {
+        var request = URLRequest(url: base.appending(path: path).appending(queryItems: query), timeoutInterval: 15)
         request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         let data: Data
@@ -72,6 +85,22 @@ public struct CommandCodeAPI: UsageFetching {
         }
         // Only an explicit `"data": null` on success means free tier.
         return body.data.map { Subscription(planID: $0.planId, periodEnd: $0.currentPeriodEnd?.date) }
+    }
+
+    /// Accepts `{"summary": {...}}`, `{"data": {"summary": {...}}}`, `{"data": {...}}` or a flat body.
+    static func decodeSpend(_ data: Data) throws(FetchError) -> Spend {
+        guard let body = try? JSONDecoder().decode(Envelope<SummaryBody>.self, from: data),
+              let summary = body.payload.summary ?? body.payload.flat else { throw .unreadable }
+        let tokensIn = summary.totalTokensIn.map { Int($0.value) } ?? 0
+        let tokensOut = summary.totalTokensOut.map { Int($0.value) } ?? max(Int(summary.totalTokens?.value ?? 0) - tokensIn, 0)
+        return Spend(cost: summary.totalCost.value, tokensIn: tokensIn, tokensOut: tokensOut,
+                     requests: summary.totalCount.map { Int($0.value) } ?? 0)
+    }
+
+    static func decodeHandle(_ data: Data) throws(FetchError) -> String? {
+        guard let body = try? JSONDecoder().decode(Envelope<WhoamiBody>.self, from: data) else { throw .unreadable }
+        let handle = body.payload.org?.login ?? body.payload.user?.userName
+        return handle?.isEmpty == false ? handle : nil
     }
 }
 
@@ -129,6 +158,47 @@ private struct Limit: Decodable {
         guard cap.value > 0 else { return nil }
         return UsageWindow(used: used?.value ?? 0, cap: cap.value, resetsAt: resetAt?.date)
     }
+}
+
+/// The body itself, or the same thing inside a `data` wrapper.
+private struct Envelope<Payload: Decodable>: Decodable {
+    let payload: Payload
+
+    init(from decoder: any Decoder) throws {
+        let c = try? decoder.container(keyedBy: CodingKeys.self)
+        if let wrapped = try? c?.decode(Payload.self, forKey: .data) { payload = wrapped } else { payload = try Payload(from: decoder) }
+    }
+
+    enum CodingKeys: String, CodingKey { case data }
+}
+
+private struct SummaryBody: Decodable {
+    struct Totals: Decodable {
+        let totalCost: LenientNumber
+        let totalTokens: LenientNumber?
+        let totalTokensIn: LenientNumber?
+        let totalTokensOut: LenientNumber?
+        let totalCount: LenientNumber?
+    }
+
+    let summary: Totals?
+    /// The totals at the top level, for a body without the `summary` key.
+    let flat: Totals?
+
+    init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        summary = try? c.decodeIfPresent(Totals.self, forKey: .summary)
+        flat = try? Totals(from: decoder)
+    }
+
+    enum CodingKeys: String, CodingKey { case summary }
+}
+
+private struct WhoamiBody: Decodable {
+    struct User: Decodable { let userName: String? }
+    struct Org: Decodable { let login: String? }
+    let user: User?
+    let org: Org?
 }
 
 private struct SubscriptionBody: Decodable {

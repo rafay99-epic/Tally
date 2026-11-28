@@ -38,12 +38,25 @@ CODESIGN_IDENTITY="Developer ID Application: …" ./dev.sh
 Views never call services. Services never import SwiftUI or AppKit. Live services are created in
 one place, `AppDelegate`.
 
-## Data source
+## Data sources
 
-`GET https://api.commandcode.ai/alpha/billing/credits` and `/alpha/billing/subscriptions` with
-`Authorization: Bearer <key>`, the same routes the `cmd` CLI uses. They are undocumented, so the
-decoders in `CommandCodeAPI.swift` are lenient and covered by fixture tests. The response shapes
-come from [CodexBar](https://github.com/steipete/CodexBar)'s Command Code provider.
+All with `Authorization: Bearer <key>` against `https://api.commandcode.ai`, the same undocumented
+routes the `cmd` CLI uses, so the decoders in `CommandCodeAPI.swift` are lenient and covered by
+fixture tests. Shapes come from [CodexBar](https://github.com/steipete/CodexBar)'s Command Code
+provider and [OpenUsage](https://openusage.sh/docs/providers/command-code/), checked against a live account.
+
+| Route | Gives | When |
+| --- | --- | --- |
+| `/alpha/billing/credits` | 5 hour and weekly windows, monthly credits left | every refresh |
+| `/alpha/usage/summary` (`?since=` local midnight for today) | spend, tokens, requests for the period and today | every refresh |
+| `/alpha/billing/subscriptions` | plan and renewal date | every 6 hours |
+| `/alpha/whoami` | Studio handle for the usage page link | every 6 hours |
+
+The API has no per-model split. The **Models** section reads the `cmd` CLI's session logs in
+`~/.commandcode/projects/` instead (model, tokens and cost per turn), only when the panel opens and
+only the lines added since the last read. Those logs don't record the account, so Models is
+machine-wide. 5 hour readings from the last day are kept in
+`~/Library/Application Support/<bundle id>/history.json` for the sparklines and pace.
 
 Refresh: every 2, 5 or 15 minutes (default 5), on wake, and when the panel opens with data older
 than a minute. A revoked key (401/403) stops being polled until it is replaced or re-checked.

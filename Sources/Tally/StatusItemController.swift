@@ -12,13 +12,15 @@ import TallyUI
 final class StatusItemController: NSObject {
     private let accounts: AccountStore
     private let usage: UsageStore
+    private let models: ModelUsageStore
     private let windows: WindowController
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     private lazy var popover = makePopover()
 
-    init(accounts: AccountStore, usage: UsageStore, windows: WindowController) {
+    init(accounts: AccountStore, usage: UsageStore, models: ModelUsageStore, windows: WindowController) {
         self.accounts = accounts
         self.usage = usage
+        self.models = models
         self.windows = windows
         super.init()
         guard let button = item.button else { return }
@@ -64,6 +66,8 @@ final class StatusItemController: NSObject {
         popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
         popover.contentViewController?.view.window?.makeKey()
         Task { await usage.refreshIfStale() }
+        // Local logs are only read while someone is looking, and only the new lines.
+        Task { await models.refresh() }
     }
 
     private func makePopover() -> NSPopover {
@@ -76,6 +80,7 @@ final class StatusItemController: NSObject {
         )
         .environment(accounts)
         .environment(usage)
+        .environment(models)
         let host = NSHostingController(rootView: panel)
         host.sizingOptions = .preferredContentSize
         let popover = NSPopover()

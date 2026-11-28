@@ -7,6 +7,7 @@ import TallyState
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private let accounts: AccountStore
     private let usage: UsageStore
+    private let models = ModelUsageStore()
     private let loginItem = LoginItem()
     private lazy var windows = WindowController(accounts: accounts, usage: usage, loginItem: loginItem)
     private var statusItem: StatusItemController?
@@ -16,14 +17,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let keys = Keychain()
         let prefs = PreferencesStore()
         accounts = AccountStore(keys: keys, prefs: prefs)
-        usage = UsageStore(accounts: accounts, fetcher: CommandCodeAPI(), keys: keys, prefs: prefs)
+        usage = UsageStore(accounts: accounts, fetcher: CommandCodeAPI(), keys: keys, prefs: prefs, history: HistoryFile())
         super.init()
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Created after launch: a status item made while NSApplication is still starting
         // can end up with a zero-height window.
-        statusItem = StatusItemController(accounts: accounts, usage: usage, windows: windows)
+        statusItem = StatusItemController(accounts: accounts, usage: usage, models: models, windows: windows)
         usage.start()
 
         // No polling while the Mac sleeps. On wake, give Wi-Fi a few seconds to reconnect before

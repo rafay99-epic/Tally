@@ -8,6 +8,7 @@ import TallyState
 public struct UsagePanel: View {
     @Environment(AccountStore.self) private var accounts
     @Environment(UsageStore.self) private var usage
+    @Environment(ModelUsageStore.self) private var models
     private let openAccounts: () -> Void
     private let quit: () -> Void
 
@@ -23,13 +24,12 @@ public struct UsagePanel: View {
                 if accounts.accounts.isEmpty {
                     empty
                 } else {
+                    let roomiest = usage.roomiestAccountID
                     ForEach(accounts.enabled) { account in
                         AccountUsageCard(
                             account: account,
-                            status: usage.statuses[account.id],
-                            plan: usage.plans[account.id],
-                            monthly: usage.monthly(for: account.id),
                             isFocused: accounts.enabled.count > 1 && accounts.focused?.id == account.id,
+                            hasMostRoom: roomiest == account.id,
                             now: context.date
                         )
                     }
@@ -40,11 +40,12 @@ public struct UsagePanel: View {
                             .foregroundStyle(.secondary)
                     }
                 }
+                ModelsSection(models: models, now: context.date)
                 Divider().opacity(0.5)
                 actions
             }
             .padding(14)
-            .frame(width: 360)
+            .frame(width: 380)
         }
     }
 
@@ -66,7 +67,15 @@ public struct UsagePanel: View {
                 }
             }
             Spacer()
-            if case .fiveHour(let window) = usage.menuBarSummary {
+            if let today = usage.todayCost {
+                VStack(alignment: .trailing, spacing: 1) {
+                    Text(Format.dollars(today))
+                        .readout(.system(size: 24, weight: .semibold, design: .rounded))
+                    Text(accounts.enabled.count > 1 ? "spent today · all accounts" : "spent today")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+            } else if case .fiveHour(let window) = usage.menuBarSummary {
                 VStack(alignment: .trailing, spacing: 1) {
                     Text("\(window.percent)%")
                         .readout(.system(size: 24, weight: .semibold, design: .rounded))

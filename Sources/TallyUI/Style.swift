@@ -31,9 +31,21 @@ enum Format {
         }
     }
 
-    /// `$49` from ten dollars up, `$8.78` below.
+    /// `$49` from ten dollars up, `$8.78` below. Always a plain `$`: Command Code bills in US dollars,
+    /// and a currency style would print `US$` in many regions.
     static func dollars(_ value: Double) -> String {
-        value.formatted(.currency(code: "USD").precision(.fractionLength(value >= 10 ? 0 : 2)))
+        "$" + value.formatted(.number.precision(.fractionLength(value >= 10 ? 0 : 2)))
+    }
+
+    /// `40m` or `2h 5m`.
+    static func duration(_ seconds: TimeInterval) -> String {
+        let minutes = max(Int(seconds / 60), 1)
+        return minutes < 60 ? "\(minutes)m" : "\(minutes / 60)h \(minutes % 60)m"
+    }
+
+    /// `950`, `12.4K`, `1.2M`.
+    static func tokens(_ count: Int) -> String {
+        count.formatted(.number.notation(.compactName).precision(.significantDigits(1...3)))
     }
 
     static func day(_ date: Date) -> String {
