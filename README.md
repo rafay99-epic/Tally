@@ -32,14 +32,14 @@ certificate (or with `CODESIGN_IDENTITY=-`) the build is ad-hoc and macOS asks a
 
 `.github/workflows/ci.yml` runs `swift test` on every push and pull request. Pull requests also
 build an ad-hoc DMG as an artifact. Each push to `main` builds, signs, notarizes and publishes a
-GitHub Release named `v0.<commit count>` with `Tally.dmg`. Repository secrets, each optional:
+GitHub Release named `v0.<commit count>` with `Tally.dmg`.
 
-| Secret | For |
-| --- | --- |
-| `MACOS_SIGN_CERT_P12`, `MACOS_SIGN_CERT_PASSWORD` | the Developer ID certificate as base64 `.p12`, and its password |
-| `APPLE_ID`, `APPLE_TEAM_ID`, `APPLE_APP_PASSWORD` | notarization, with an app-specific password |
-
-Without the certificate the release is ad-hoc; without the Apple ID secrets it is not notarized.
+Signing material comes from Envpilot (Syntax Labs org, project `vitals`, production), where every
+Syntax Labs Mac app shares it: `signing/developer-id.p12` and `MACOS_SIGN_CERT_PASSWORD` for the
+Developer ID, and `signing/AuthKey_*.p8` with `APPLE_API_KEY_ID` and `APPLE_API_ISSUER_ID` for
+notarization. GitHub needs one secret, `ENVPILOT_TOKEN`: an Envpilot API key with the GitHub Action
+surface and the `files` resource, scoped to that project and environment. Without it the release
+is built ad-hoc and not notarized.
 
 ## Layout
 
