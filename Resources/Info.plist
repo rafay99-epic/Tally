@@ -10,6 +10,8 @@
 	<string>com.syntaxlabtechnology.tally</string>
 	<key>CFBundleExecutable</key>
 	<string>Tally</string>
+	<key>CFBundleIconFile</key>
+	<string>AppIcon</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>

@@ -46,15 +46,19 @@ public final class AccountStore {
         return account
     }
 
-    public func replaceKey(_ id: UUID, with key: String) throws(AddError) {
+    /// Returns whether the key actually changed; pasting the same key again is a no-op.
+    @discardableResult
+    public func replaceKey(_ id: UUID, with key: String) throws(AddError) -> Bool {
         let key = key.trimmingCharacters(in: .whitespacesAndNewlines)
         let fingerprint = KeyHint.fingerprint(of: key)
         guard !accounts.contains(where: { $0.keyFingerprint == fingerprint && $0.id != id }) else { throw .duplicate }
-        guard let index = accounts.firstIndex(where: { $0.id == id }) else { return }
+        guard let index = accounts.firstIndex(where: { $0.id == id }) else { return false }
+        guard accounts[index].keyFingerprint != fingerprint else { return false }
         do { try keys.save(key, for: id) } catch { throw .keychain }
         accounts[index].keyHint = KeyHint.hint(for: key)
         accounts[index].keyFingerprint = fingerprint
         persist()
+        return true
     }
 
     public func rename(_ id: UUID, to label: String) {
@@ -74,6 +78,14 @@ public final class AccountStore {
         rest.insert(contentsOf: moving, at: destination - source.count { $0 < destination })
         accounts = rest
         persist()
+    }
+
+    /// Drag and drop: `id` takes `target`'s place. Dragging down lands after the target and
+    /// dragging up lands before it, so every position, including the last, can be reached.
+    public func move(_ id: UUID, onto target: UUID) {
+        guard id != target, let from = accounts.firstIndex(where: { $0.id == id }),
+              let to = accounts.firstIndex(where: { $0.id == target }) else { return }
+        move(fromOffsets: [from], toOffset: from < to ? to + 1 : to)
     }
 
     /// Removes the account and deletes its key from the Keychain.

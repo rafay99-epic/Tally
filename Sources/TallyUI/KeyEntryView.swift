@@ -2,41 +2,63 @@ import SwiftUI
 import TallyState
 
 /// Paste a key, optionally name it, save. The key is checked against Command Code before
-/// anything is stored. Used by onboarding, "Add account" and "Replace key".
+/// anything is stored. Used by onboarding, "Add Account" and "Replace Key".
 struct KeyEntryView: View {
     @Bindable var flow: KeyFlow
+    var cancel: (() -> Void)?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(flow.mode == .add ? "Paste a Command Code API key" : "Paste the new key")
-                .font(.headline)
-            SecureField("user_…", text: $flow.key)
-                .textFieldStyle(.roundedBorder)
-                .onSubmit(submit)
-            if flow.mode == .add {
-                TextField("Label (optional, defaults to the plan name)", text: $flow.label)
-                    .textFieldStyle(.roundedBorder)
-                    .onSubmit(submit)
-            }
-            if case .failed(let message) = flow.phase {
-                Text(message).foregroundStyle(Style.bad).font(.callout)
-            }
-            HStack {
-                if flow.mode == .add, let cliKey = flow.cliKey {
-                    Button("Use my cmd login") {
-                        flow.key = cliKey
-                        submit()
+        Card(title: flow.mode == .add ? "Command Code API key" : "New API key", symbol: "key.horizontal", tint: .accentColor) {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("API key").font(.caption.weight(.medium)).foregroundStyle(.secondary)
+                HStack(spacing: 6) {
+                    SecureField("user_…", text: $flow.key)
+                        .textFieldStyle(.roundedBorder)
+                        .onSubmit(submit)
+                        .accessibilityLabel("API key")
+                    PasteButton(payloadType: String.self) { strings in
+                        if let pasted = strings.first { flow.key = pasted }
                     }
-                    .disabled(flow.phase == .validating)
+                    .labelStyle(.iconOnly)
+                    .help("Paste from the clipboard")
                 }
-                Spacer()
-                if flow.phase == .validating {
-                    Text("Checking…").foregroundStyle(.secondary)
+                if flow.mode == .add {
+                    Text("Name (optional)").font(.caption.weight(.medium)).foregroundStyle(.secondary)
+                    TextField("Uses the plan name, like GOAT", text: $flow.label)
+                        .textFieldStyle(.roundedBorder)
+                        .onSubmit(submit)
+                        .accessibilityLabel("Account name")
                 }
-                Button("Save", action: submit)
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(!flow.canSubmit)
+                if case .failed(let message) = flow.phase {
+                    Label(message, systemImage: "exclamationmark.triangle.fill")
+                        .font(.caption)
+                        .foregroundStyle(.red)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
+        }
+
+        HStack {
+            if flow.mode == .add, let cliKey = flow.cliKey {
+                Button {
+                    flow.key = cliKey
+                    submit()
+                } label: {
+                    Label("Use my cmd login", systemImage: "terminal")
+                }
+                .disabled(flow.phase == .validating)
+            }
+            Spacer()
+            if flow.phase == .validating {
+                Text("Checking…").font(.callout).foregroundStyle(.secondary)
+            }
+            if let cancel {
+                Button("Cancel", action: cancel).keyboardShortcut(.cancelAction)
+            }
+            Button("Check and Save", action: submit)
+                .buttonStyle(.borderedProminent)
+                .keyboardShortcut(.defaultAction)
+                .disabled(!flow.canSubmit)
         }
     }
 

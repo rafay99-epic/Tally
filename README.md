@@ -3,9 +3,11 @@
 Command Code usage in the macOS menu bar, for as many accounts as you have keys for.
 5 hour window, weekly window and monthly credits at a glance, no portal.
 
-- **Menu bar:** a ring and the 5 hour % of the focused account. Right-click to pick another account.
-- **Panel:** click for every account's 5 hour, weekly and monthly meters with reset countdowns.
-- **Accounts:** paste keys, rename, enable, disable, reorder, replace, remove. Keys live in the Keychain.
+- **Menu bar:** a ring and the 5 hour % of the account you pick. Right-click to switch accounts.
+- **Panel:** every account's 5 hour, weekly and monthly meters, a 24 hour sparkline with the pace
+  to the cap, spend for the period and today, the account with the most room, and spend per model.
+- **Settings:** paste keys, rename, turn on or off, drag to reorder, replace, remove. Keys live in
+  the Keychain. Tally shows in the Dock while a window is open.
 
 macOS 15+, Apple Silicon. No dependencies.
 
@@ -16,14 +18,28 @@ swift build        # compile
 swift test         # parser and state tests
 ./dev.sh           # build and run "Tally Dev" (own bundle id, settings and Keychain items)
 ./build.sh         # build/Tally.app
+./make-dmg.sh      # build/Tally.dmg
+swift Scripts/make-icon.swift   # re-render Resources/AppIcon.icns (styles: tally, rings, gauge)
 ```
 
-Builds are signed ad-hoc by default, so macOS asks once per rebuild for Keychain access to saved
-keys. Sign with a stable identity to stop that:
+`./dev.sh --args --show-panel` or `--show-settings` opens that surface on launch.
 
-```sh
-CODESIGN_IDENTITY="Developer ID Application: …" ./dev.sh
-```
+Builds are signed with the Syntax Labs Developer ID when it is in the keychain, so every build has
+the same identity and one "Always Allow" on the Keychain prompt lasts across rebuilds. Without the
+certificate (or with `CODESIGN_IDENTITY=-`) the build is ad-hoc and macOS asks again after each one.
+
+## CI and releases
+
+`.github/workflows/ci.yml` runs `swift test` on every push and pull request. Pull requests also
+build an ad-hoc DMG as an artifact. Each push to `main` builds, signs, notarizes and publishes a
+GitHub Release named `v0.<commit count>` with `Tally.dmg`.
+
+Signing material comes from Envpilot (Syntax Labs org, project `vitals`, production), where every
+Syntax Labs Mac app shares it: `signing/developer-id.p12` and `MACOS_SIGN_CERT_PASSWORD` for the
+Developer ID, and `signing/AuthKey_*.p8` with `APPLE_API_KEY_ID` and `APPLE_API_ISSUER_ID` for
+notarization. GitHub needs one secret, `ENVPILOT_TOKEN`: an Envpilot API key with the GitHub Action
+surface and the `files` resource, scoped to that project and environment. Without it the release
+is built ad-hoc and not notarized.
 
 ## Layout
 
@@ -31,19 +47,32 @@ CODESIGN_IDENTITY="Developer ID Application: …" ./dev.sh
 | --- | --- | --- |
 | `TallyModels` | Value types: `Account`, `Usage`, `UsageWindow`, `Subscription`, `Plan`, `FetchError` | Foundation |
 | `TallyServices` | `CommandCodeAPI`, `Keychain`, `PreferencesStore`, `CLILogin` (read-only), `KeyHint` | Models |
-| `TallyState` | `AccountStore`, `UsageStore` (refresh policy), `KeyFlow` (paste, validate, save), `LoginItem` | Models, Services |
-| `TallyUI` | SwiftUI views: `UsagePanel`, `OnboardingView`, `AccountsView` | Models, State |
-| `Tally` | App: entry point, status item, popover, windows | State, UI |
+| `TallyState` | `AccountStore`, `UsageStore` (refresh policy, pace, spend), `ModelUsageStore`, `KeyFlow` (paste, validate, save), `LoginItem` | Models, Services |
+| `TallyUI` | SwiftUI views: `UsagePanel`, `AccountUsageCard`, `ModelsSection`, `OnboardingView`, `SettingsView` | Models, State |
+| `Tally` | App: entry point, status item, popover, windows; builds the live services | all of the above |
 
 Views never call services. Services never import SwiftUI or AppKit. Live services are created in
 one place, `AppDelegate`.
 
-## Data source
+## Data sources
 
-`GET https://api.commandcode.ai/alpha/billing/credits` and `/alpha/billing/subscriptions` with
-`Authorization: Bearer <key>`, the same routes the `cmd` CLI uses. They are undocumented, so the
-decoders in `CommandCodeAPI.swift` are lenient and covered by fixture tests. The response shapes
-come from [CodexBar](https://github.com/steipete/CodexBar)'s Command Code provider.
+All with `Authorization: Bearer <key>` against `https://api.commandcode.ai`, the same undocumented
+routes the `cmd` CLI uses, so the decoders in `CommandCodeAPI.swift` are lenient and covered by
+fixture tests. Shapes come from [CodexBar](https://github.com/steipete/CodexBar)'s Command Code
+provider and [OpenUsage](https://openusage.sh/docs/providers/command-code/), checked against a live account.
+
+| Route | Gives | When |
+| --- | --- | --- |
+| `/alpha/billing/credits` | 5 hour and weekly windows, monthly credits left | every refresh |
+| `/alpha/usage/summary` (`?since=` local midnight for today) | spend, tokens, requests for the period and today | every refresh |
+| `/alpha/billing/subscriptions` | plan and renewal date | every 6 hours |
+| `/alpha/whoami` | Studio handle for the usage page link | every 6 hours |
+
+The API has no per-model split. The **Models** section reads the `cmd` CLI's session logs in
+`~/.commandcode/projects/` instead (model, tokens and cost per turn), only when the panel opens and
+only the lines added since the last read. Those logs don't record the account, so Models is
+machine-wide. 5 hour readings from the last day are kept in
+`~/Library/Application Support/<bundle id>/history.json` for the sparklines and pace.
 
 Refresh: every 2, 5 or 15 minutes (default 5), on wake, and when the panel opens with data older
 than a minute. A revoked key (401/403) stops being polled until it is replaced or re-checked.

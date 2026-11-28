@@ -9,16 +9,18 @@ import TallyUI
 /// the summary changes. No SwiftUI and nothing animated in the bar: macOS re-renders a status
 /// item on every change, so a moving label costs CPU even with every window closed.
 @MainActor
-final class StatusItemController: NSObject, NSPopoverDelegate {
+final class StatusItemController: NSObject {
     private let accounts: AccountStore
     private let usage: UsageStore
+    private let models: ModelUsageStore
     private let windows: WindowController
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     private lazy var popover = makePopover()
 
-    init(accounts: AccountStore, usage: UsageStore, windows: WindowController) {
+    init(accounts: AccountStore, usage: UsageStore, models: ModelUsageStore, windows: WindowController) {
         self.accounts = accounts
         self.usage = usage
+        self.models = models
         self.windows = windows
         super.init()
         guard let button = item.button else { return }
@@ -34,8 +36,17 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
     private func render(_ summary: MenuBarSummary) {
         guard let button = item.button else { return }
         button.image = StatusIcon.image(for: summary)
-        button.title = summary.text
-        button.setAccessibilityLabel(summary.text.isEmpty ? "Tally" : "Tally, 5 hour window \(summary.text) used")
+        switch summary {
+        case .idle:
+            button.title = ""
+            button.setAccessibilityLabel("Tally")
+        case .revoked:
+            button.title = ""
+            button.setAccessibilityLabel("Tally, key revoked")
+        case .fiveHour(let window):
+            button.title = "\(window.percent)%"
+            button.setAccessibilityLabel("Tally, \(window.percent)% of the 5 hour window used")
+        }
     }
 
     @objc private func clicked() {
@@ -43,30 +54,38 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
             showMenu()
         } else if popover.isShown {
             popover.performClose(nil)
-        } else if let button = item.button {
-            popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
-            popover.contentViewController?.view.window?.makeKey()
-            Task { await usage.refreshIfStale() }
+        } else {
+            showPanel()
         }
+    }
+
+    /// Opens the usage panel under the status item. Launching with `--show-panel` calls this once,
+    /// so the panel can be checked without clicking.
+    func showPanel() {
+        guard let button = item.button else { return }
+        popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+        popover.contentViewController?.view.window?.makeKey()
+        Task { await usage.refreshIfStale() }
+        // Local logs are only read while someone is looking, and only the new lines.
+        Task { await models.refresh() }
     }
 
     private func makePopover() -> NSPopover {
         let panel = UsagePanel(
             openAccounts: { [weak self] in
                 self?.popover.performClose(nil)
-                self?.windows.showAccounts()
+                self?.windows.showSettingsOrOnboarding()
             },
             quit: { NSApp.terminate(nil) }
         )
         .environment(accounts)
         .environment(usage)
+        .environment(models)
         let host = NSHostingController(rootView: panel)
         host.sizingOptions = .preferredContentSize
         let popover = NSPopover()
         popover.contentViewController = host
         popover.behavior = .transient
-        popover.appearance = NSAppearance(named: .darkAqua)
-        popover.delegate = self
         return popover
     }
 
@@ -82,8 +101,8 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
             menu.addItem(entry)
         }
         if !accounts.enabled.isEmpty { menu.addItem(.separator()) }
-        menu.addItem(action("Refresh", #selector(refresh), key: "r"))
-        menu.addItem(action(accounts.accounts.isEmpty ? "Add Account…" : "Accounts…", #selector(openAccounts), key: ","))
+        menu.addItem(action("Check Usage Now", #selector(refresh), key: "r"))
+        menu.addItem(action(accounts.accounts.isEmpty ? "Add Account…" : "Settings…", #selector(openAccounts), key: ","))
         menu.addItem(.separator())
         menu.addItem(NSMenuItem(title: "Quit Tally", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
         // Attach only for this click so a left click keeps opening the panel.
@@ -107,6 +126,6 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
     }
 
     @objc private func openAccounts() {
-        accounts.accounts.isEmpty ? windows.showOnboarding() : windows.showAccounts()
+        windows.showSettingsOrOnboarding()
     }
 }

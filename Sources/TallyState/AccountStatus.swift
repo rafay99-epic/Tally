@@ -41,10 +41,17 @@ public enum PlanInfo: Hashable, Sendable {
 }
 
 /// What the status item shows for the focused account.
-public struct MenuBarSummary: Hashable, Sendable {
-    /// 5 hour window used, 0...1. Nil draws the plain symbol.
-    public let fraction: Double?
-    public let text: String
+public enum MenuBarSummary: Hashable, Sendable {
+    /// No account, or no reading yet.
+    case idle
+    /// The focused account's key was rejected.
+    case revoked
+    case fiveHour(UsageWindow)
+}
 
-    public static let empty = MenuBarSummary(fraction: nil, text: "")
+/// An account's spend from `/alpha/usage/summary`: the billing period and today. Either is nil
+/// when its request failed on the latest refresh; an old total is never shown as current.
+public struct AccountSpend: Hashable, Sendable {
+    public var period: Spend?
+    public var today: Spend?
 }

@@ -7,37 +7,60 @@ import TallyState
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private let accounts: AccountStore
     private let usage: UsageStore
+    private let models = ModelUsageStore()
     private let loginItem = LoginItem()
     private lazy var windows = WindowController(accounts: accounts, usage: usage, loginItem: loginItem)
     private var statusItem: StatusItemController?
-    private var wakeObserver: NSObjectProtocol?
+    private var sleepObservers: [NSObjectProtocol] = []
 
     override init() {
         let keys = Keychain()
         let prefs = PreferencesStore()
         accounts = AccountStore(keys: keys, prefs: prefs)
-        usage = UsageStore(accounts: accounts, fetcher: CommandCodeAPI(), keys: keys, prefs: prefs)
+        usage = UsageStore(accounts: accounts, fetcher: CommandCodeAPI(), keys: keys, prefs: prefs, history: HistoryFile())
         super.init()
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Created after launch: a status item made while NSApplication is still starting
         // can end up with a zero-height window.
-        statusItem = StatusItemController(accounts: accounts, usage: usage, windows: windows)
+        statusItem = StatusItemController(accounts: accounts, usage: usage, models: models, windows: windows)
         usage.start()
 
-        // The loop's sleep does not count time the Mac spent asleep, so read fresh numbers on wake.
-        wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
-            forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
-        ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.usage.start() }
-        }
+        // No polling while the Mac sleeps. On wake, give Wi-Fi a few seconds to reconnect before
+        // the first read, or every account would come back "Offline" until the next tick.
+        let center = NSWorkspace.shared.notificationCenter
+        sleepObservers = [
+            center.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.usage.stop() }
+            },
+            center.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.resumeAfterWake() }
+            },
+        ]
 
-        if accounts.accounts.isEmpty { windows.showOnboarding() }
+        if CommandLine.arguments.contains("--show-panel") {
+            // Give the status item a moment to get its window before anchoring the popover to it.
+            Task { [weak self] in
+                try? await Task.sleep(for: .seconds(1))
+                self?.statusItem?.showPanel()
+            }
+        } else if CommandLine.arguments.contains("--show-settings") {
+            windows.showSettings()
+        } else if accounts.accounts.isEmpty {
+            windows.showOnboarding()
+        }
+    }
+
+    private func resumeAfterWake() {
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(10))
+            self?.usage.start()
+        }
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        accounts.accounts.isEmpty ? windows.showOnboarding() : windows.showAccounts()
+        windows.showSettingsOrOnboarding()
         return false
     }
 }

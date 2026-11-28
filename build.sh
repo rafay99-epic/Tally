@@ -29,6 +29,8 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BINARY" "$APP/Contents/MacOS/Tally"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
+# App icon, rendered by Scripts/make-icon.swift (re-run it to change the design).
+cp Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
 
 # Version is 0.<commit count>, as in Vitals. Dev appends -dev.
 PB=/usr/libexec/PlistBuddy
@@ -41,13 +43,20 @@ VERSION="${TALLY_VERSION:-0.$(git rev-list --count HEAD 2>/dev/null || echo 0)}"
 "$PB" -c "Set :CFBundleDisplayName $APP_NAME" "$APP/Contents/Info.plist"
 echo "Version $VERSION  ($APP_NAME · $BUNDLE_ID)"
 
-# Signing. Ad-hoc (the default) gives every build a new identity, so macOS asks again for
-# Keychain access to saved keys after each rebuild ("Always Allow" once per build).
-# A stable identity avoids that: CODESIGN_IDENTITY="Developer ID Application: …" ./build.sh
-SIGN_IDENTITY="${CODESIGN_IDENTITY:--}"
-if [[ "$SIGN_IDENTITY" != "-" ]] && ! security find-identity -p codesigning | grep -qF "\"$SIGN_IDENTITY\""; then
-  echo "CODESIGN_IDENTITY=\"$SIGN_IDENTITY\" not in the keychain; signing ad-hoc." >&2
+# Signing. Keychain "Always Allow" is granted to the app's signing identity. An ad-hoc signature
+# is a hash of the binary, so every rebuild would look like a new app and ask for the API keys
+# again. The Syntax Labs Developer ID gives every build the same identity (team MGH5K382YN), so
+# one "Always Allow" lasts. Override with CODESIGN_IDENTITY; "-" forces ad-hoc. Falls back to
+# ad-hoc on Macs without the certificate.
+SIGN_IDENTITY="${CODESIGN_IDENTITY:-Developer ID Application: Syntax Labs (Private) Limited (MGH5K382YN)}"
+if [[ "$SIGN_IDENTITY" != "-" ]] && ! security find-identity -v -p codesigning | grep -qF "\"$SIGN_IDENTITY\""; then
+  echo "warning: \"$SIGN_IDENTITY\" not in the keychain; signing ad-hoc (Keychain will ask again after each rebuild)." >&2
   SIGN_IDENTITY="-"
 fi
-codesign --force --options runtime --sign "$SIGN_IDENTITY" "$APP"
+# Local builds skip the secure timestamp (a network round trip). Notarization needs it, so the
+# release job sets TALLY_TIMESTAMP=1.
+TIMESTAMP="--timestamp=none"
+[[ "${TALLY_TIMESTAMP:-0}" == "1" && "$SIGN_IDENTITY" != "-" ]] && TIMESTAMP="--timestamp"
+codesign --force --options runtime "$TIMESTAMP" --sign "$SIGN_IDENTITY" "$APP"
+echo "Signed: $(codesign -dr - "$APP" 2>&1 | sed -n 's/^#* *designated => //p' | cut -c1-90)"
 echo "Done → $PWD/$APP"

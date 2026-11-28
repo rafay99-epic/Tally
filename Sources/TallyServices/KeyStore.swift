@@ -3,13 +3,18 @@ import Security
 
 /// Where API keys live. `Keychain` is the real one; tests use an in-memory store.
 public protocol KeyStoring: Sendable {
-    func key(for id: UUID) -> String?
+    /// Nil when no key is saved. Throws when macOS refuses access, which is not the same as no key.
+    func key(for id: UUID) throws -> String?
     func save(_ key: String, for id: UUID) throws
     func delete(for id: UUID)
 }
 
 public struct KeychainError: Error, Hashable {
     public let status: OSStatus
+
+    public init(status: OSStatus) {
+        self.status = status
+    }
 }
 
 /// One generic-password item per account: service = the app's bundle id, account = the account's UUID.
@@ -27,13 +32,14 @@ public struct Keychain: KeyStoring {
          kSecAttrAccount as String: id.uuidString]
     }
 
-    public func key(for id: UUID) -> String? {
+    public func key(for id: UUID) throws -> String? {
         var query = query(id)
         query[kSecReturnData as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitOne
         var result: AnyObject?
-        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess,
-              let data = result as? Data else { return nil }
+        let status = SecItemCopyMatching(query as CFDictionary, &result)
+        if status == errSecItemNotFound { return nil }
+        guard status == errSecSuccess, let data = result as? Data else { throw KeychainError(status: status) }
         return String(decoding: data, as: UTF8.self)
     }
 
