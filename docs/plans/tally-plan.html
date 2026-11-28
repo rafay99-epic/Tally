@@ -1,0 +1,375 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tally Plan</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#000; --fg:#fff; --dim:#a3a3a3; --faint:#6b6b6b; --line:#262626; --line2:#3a3a3a;
+  --surface:#0b0b0b; --accent:#6ea8ff; --ok:#5fd18b; --warn:#f2b84b; --bad:#ff6b6b;
+  --sans:"IBM Plex Sans",-apple-system,system-ui,sans-serif; --mono:"IBM Plex Mono",ui-monospace,monospace;
+  --gap:16px;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.55 var(--sans)}
+a{color:var(--accent)}
+.wrap{max-width:1080px;margin:0 auto;padding:32px 16px 64px;display:grid;grid-template-columns:200px 1fr;gap:40px}
+nav{position:sticky;top:24px;align-self:start;font-size:13px}
+nav a{display:block;color:var(--dim);text-decoration:none;padding:3px 0}
+nav a:hover,nav a:focus-visible{color:var(--fg);outline:none}
+main{min-width:0}
+h1{font-size:30px;margin:0 0 6px;font-weight:600;letter-spacing:-.01em}
+h2{font-size:19px;margin:44px 0 12px;font-weight:600;border-top:1px solid var(--line);padding-top:20px}
+h3{font-size:15px;margin:22px 0 8px;font-weight:600}
+p{margin:0 0 12px}
+.lede{color:var(--fg);font-size:16px;max-width:70ch}
+.meta{font:12px var(--mono);color:var(--faint);margin-bottom:24px}
+code,pre{font-family:var(--mono);font-size:12.5px}
+code{color:#dcdcdc}
+pre{background:var(--surface);border:1px solid var(--line);padding:12px 14px;overflow-x:auto;margin:0 0 14px;line-height:1.5}
+table{width:100%;border-collapse:collapse;font-size:13.5px;margin:0 0 14px}
+th,td{text-align:left;padding:7px 10px 7px 0;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--dim);font-weight:500;font-size:12px;text-transform:uppercase;letter-spacing:.04em}
+td code{white-space:nowrap}
+ul,ol{margin:0 0 12px;padding-left:20px}
+li{margin:3px 0}
+.k{color:var(--dim)}
+.tag{font:11px var(--mono);padding:1px 5px;border:1px solid var(--line2);color:var(--dim)}
+.tag.v1{color:var(--ok);border-color:#24553a}
+.tag.v11{color:var(--warn);border-color:#5c4719}
+.tag.no{color:var(--faint)}
+.callout{border-left:2px solid var(--warn);padding:8px 0 8px 14px;margin:0 0 14px}
+.callout.bad{border-color:var(--bad)}
+.callout b{color:var(--fg)}
+.q{border-left:2px solid var(--accent);padding:6px 0 6px 14px;margin:0 0 12px}
+.q b{display:block}
+.q .rec{color:var(--dim);font-size:13.5px}
+
+/* mocks */
+.mocks{display:grid;grid-template-columns:repeat(3,1fr);gap:var(--gap);margin:0 0 16px}
+.mock{border:1px solid var(--line);padding:12px}
+.mock h4{margin:0 0 10px;font-size:13px;font-weight:600}
+.mock p{font-size:12.5px;color:var(--dim);margin:10px 0 0}
+.bar{background:#1c1c1e;height:24px;display:flex;align-items:center;justify-content:flex-end;gap:14px;padding:0 10px;font:12px -apple-system,system-ui,sans-serif;color:#eee}
+.bar .item{display:flex;align-items:center;gap:5px;font-variant-numeric:tabular-nums}
+.bar .item.focus{background:#3a3a3c;padding:2px 6px;border-radius:4px}
+.ring{width:12px;height:12px;border-radius:50%;background:conic-gradient(#fff var(--p),#555 0)}
+.dots{display:flex;gap:3px}
+.dots i{width:4px;height:12px;background:#555;display:block;position:relative}
+.dots i::after{content:"";position:absolute;left:0;right:0;bottom:0;height:var(--h);background:#fff}
+.dots i.hot::after{background:var(--warn)}
+
+.panels{display:grid;grid-template-columns:1fr 1fr;gap:var(--gap);margin:0 0 16px}
+.pop{background:#141414;border:1px solid var(--line2);border-radius:12px;padding:12px;font:12.5px -apple-system,system-ui,sans-serif;max-width:340px}
+.pop .hd{display:flex;justify-content:space-between;color:var(--dim);font-size:11.5px;margin-bottom:8px}
+.acct{padding:8px 0;border-top:1px solid #222}
+.acct:first-of-type{border-top:0}
+.acct .row1{display:flex;justify-content:space-between;align-items:baseline}
+.acct .name{font-weight:600}
+.acct .plan{color:var(--dim);font-size:11.5px}
+.meter{display:grid;grid-template-columns:52px 1fr 64px;align-items:center;gap:8px;margin-top:5px;font-variant-numeric:tabular-nums}
+.meter .lbl{color:var(--dim);font-size:11.5px}
+.meter .trk{height:5px;background:#2a2a2a;border-radius:3px;overflow:hidden}
+.meter .fill{height:100%;background:#fff}
+.meter .fill.w{background:var(--warn)}
+.meter .val{text-align:right;font-size:11.5px}
+.acct.off{opacity:.45}
+.acct .err{color:var(--bad);font-size:11.5px;margin-top:4px}
+.mini{display:grid;grid-template-columns:1fr 46px 46px 56px;gap:6px;padding:6px 0;border-top:1px solid #222;font-variant-numeric:tabular-nums;align-items:center}
+.mini.h{color:var(--dim);font-size:11px;border-top:0}
+.mini span:not(:first-child){text-align:right}
+.ft{display:flex;justify-content:space-between;color:var(--dim);font-size:11.5px;margin-top:8px;padding-top:8px;border-top:1px solid #222}
+
+.flow{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:0 0 14px}
+.step{border:1px solid var(--line);padding:10px;font-size:13px}
+.step b{display:block;font-size:12px;color:var(--dim);font-weight:500;margin-bottom:4px;font-family:var(--mono)}
+
+svg text{font-family:var(--mono);font-size:11.5px;fill:#ddd}
+.diagram{border:1px solid var(--line);padding:10px;margin:0 0 14px;overflow-x:auto}
+
+footer{margin-top:48px;color:var(--faint);font:12px var(--mono);border-top:1px solid var(--line);padding-top:12px}
+
+@media (max-width:760px){
+  .wrap{grid-template-columns:1fr;gap:0}
+  nav{display:none}
+  .mocks,.panels,.flow{grid-template-columns:1fr}
+}
+@media print{
+  :root{--bg:#fff;--fg:#000;--dim:#444;--faint:#666;--line:#ccc;--line2:#bbb;--surface:#f5f5f5}
+  nav{display:none}.wrap{grid-template-columns:1fr}
+  .bar,.pop{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+<nav aria-label="Sections">
+  <a href="#goal">Goal</a>
+  <a href="#scope">Scope</a>
+  <a href="#ui">Menu bar and panel</a>
+  <a href="#onboarding">Onboarding and accounts</a>
+  <a href="#data">Data source</a>
+  <a href="#arch">Architecture</a>
+  <a href="#perf">Performance budget</a>
+  <a href="#security">Keys and security</a>
+  <a href="#milestones">Milestones</a>
+  <a href="#questions">Open questions</a>
+  <a href="#risks">Risks</a>
+</nav>
+<main>
+<h1>Tally</h1>
+<div class="meta">~/code/Tally · plan v1 · macOS 15+ · SwiftUI + AppKit status item · no dependencies</div>
+<p class="lede">A small, native menu bar app that shows Command Code usage for every account you paste a key for. Five hour window, weekly window and monthly credits, one glance, no portal.</p>
+
+<h2 id="goal">Goal</h2>
+<ul>
+  <li>See the 5 hour, weekly and monthly numbers for 1 to N Command Code accounts from the menu bar.</li>
+  <li>Add accounts by pasting API keys in a short onboarding. Rename, enable, disable, reorder and remove them later.</li>
+  <li>Pick which account (or which metric) the menu bar label shows, and switch it in one click.</li>
+  <li>Cost nothing while idle: no Dock icon, 0% CPU between refreshes, tiny memory footprint.</li>
+</ul>
+<p class="k">Borrowed from Vitals: SwiftPM layout, <code>build.sh</code> + stable self-signed cert, the static status item rule, the Services / Models / Views split, the card and number design language. Borrowed from CodexBar: only the Command Code request and parse logic (about 150 lines of the 1,141 in its provider). Everything else in CodexBar (cookie import, 50 providers, widgets, plugins) stays out.</p>
+
+<h2 id="scope">Scope</h2>
+<table>
+  <thead><tr><th>Feature</th><th>When</th><th>Notes</th></tr></thead>
+  <tbody>
+    <tr><td>Status item with live label</td><td><span class="tag v1">v1</span></td><td>Static text, no animation. Updates only when a value changes.</td></tr>
+    <tr><td>Panel listing every enabled account</td><td><span class="tag v1">v1</span></td><td>5h, weekly, monthly credits, reset countdowns, plan name.</td></tr>
+    <tr><td>Onboarding: paste key, validate, label, repeat</td><td><span class="tag v1">v1</span></td><td>One-click import of the key from <code>~/.commandcode/auth.json</code> if it is valid.</td></tr>
+    <tr><td>Accounts settings: rename, enable, disable, reorder, delete, replace key</td><td><span class="tag v1">v1</span></td><td>Disabled accounts are never polled.</td></tr>
+    <tr><td>Menu bar focus: pick account and metric</td><td><span class="tag v1">v1</span></td><td>Right-click the status item to switch the focused account.</td></tr>
+    <tr><td>Refresh interval 2 / 5 / 15 min, refresh on panel open</td><td><span class="tag v1">v1</span></td><td>Default 5 min. Panel open refreshes if data is older than 60 s.</td></tr>
+    <tr><td>Launch at login</td><td><span class="tag v1">v1</span></td><td><code>SMAppService.mainApp</code>.</td></tr>
+    <tr><td>Threshold notification (e.g. 5h at 80%)</td><td><span class="tag v11">v1.1</span></td><td>One per window per account, cleared on reset.</td></tr>
+    <tr><td>"Use with cmd": write the account's key to <code>~/.commandcode/auth.json</code></td><td><span class="tag v11">v1.1</span></td><td>Real CLI account switching. Write action, so backup first. See open questions.</td></tr>
+    <tr><td>Floating desktop widget panel</td><td><span class="tag v11">v1.1</span></td><td>Vitals-style <code>NSPanel</code>, same model, no extra polling. Not WidgetKit.</td></tr>
+    <tr><td>Browser cookie login, other providers, history charts, Dock window</td><td><span class="tag no">no</span></td><td>That is CodexBar. Not rebuilding it.</td></tr>
+  </tbody>
+</table>
+
+<h2 id="ui">Menu bar and panel</h2>
+<p>Three label styles to pick from. Settings can expose the other two later, but v1 ships one default.</p>
+<div class="mocks">
+  <div class="mock">
+    <h4>A. Focused account</h4>
+    <div class="bar"><span class="item">Wi-Fi</span><span class="item focus"><span class="ring" style="--p:42%"></span>42%</span><span class="item">Sat 23:58</span></div>
+    <p>Ring + 5h used for the focused account. Right-click to switch account. Shortest label. <b>Recommended.</b></p>
+  </div>
+  <div class="mock">
+    <h4>B. Every enabled account</h4>
+    <div class="bar"><span class="item">Wi-Fi</span><span class="item focus">P 42 · W 18 · S 71</span><span class="item">Sat 23:58</span></div>
+    <p>Initial + 5h % per account. No switching needed, but it grows with each account.</p>
+  </div>
+  <div class="mock">
+    <h4>C. Bars</h4>
+    <div class="bar"><span class="item">Wi-Fi</span><span class="item focus"><span class="dots"><i style="--h:42%"></i><i style="--h:18%"></i><i class="hot" style="--h:88%"></i></span></span><span class="item">Sat 23:58</span></div>
+    <p>One vertical bar per account, amber above 80%. Fixed width, no text. Needs the panel for numbers.</p>
+  </div>
+</div>
+
+<p>Two panel layouts. Both open from a left-click, both refresh if stale.</p>
+<div class="panels">
+  <div>
+    <div class="pop" aria-label="Panel mock, detailed">
+      <div class="hd"><span>Command Code</span><span>Updated 1m ago</span></div>
+      <div class="acct">
+        <div class="row1"><span class="name">Personal</span><span class="plan">GOAT · renews Dec 6</span></div>
+        <div class="meter"><span class="lbl">5 hour</span><span class="trk"><span class="fill" style="width:42%;display:block"></span></span><span class="val">42% · 2h 10m</span></div>
+        <div class="meter"><span class="lbl">Weekly</span><span class="trk"><span class="fill" style="width:61%;display:block"></span></span><span class="val">61% · Tue</span></div>
+        <div class="meter"><span class="lbl">Month</span><span class="trk"><span class="fill" style="width:30%;display:block"></span></span><span class="val">$49 left</span></div>
+      </div>
+      <div class="acct">
+        <div class="row1"><span class="name">Work</span><span class="plan">Pro · renews Dec 14</span></div>
+        <div class="meter"><span class="lbl">5 hour</span><span class="trk"><span class="fill w" style="width:88%;display:block"></span></span><span class="val">88% · 34m</span></div>
+        <div class="meter"><span class="lbl">Weekly</span><span class="trk"><span class="fill" style="width:40%;display:block"></span></span><span class="val">40% · Fri</span></div>
+        <div class="meter"><span class="lbl">Month</span><span class="trk"><span class="fill" style="width:72%;display:block"></span></span><span class="val">$22 left</span></div>
+      </div>
+      <div class="acct off">
+        <div class="row1"><span class="name">Spare</span><span class="plan">Disabled</span></div>
+      </div>
+      <div class="ft"><span>Refresh</span><span>Accounts</span><span>Quit</span></div>
+    </div>
+    <p class="k" style="margin-top:8px;font-size:13px">D. Detailed: three meters per account. Best for 1 to 3 accounts. <b>Recommended.</b></p>
+  </div>
+  <div>
+    <div class="pop" aria-label="Panel mock, table">
+      <div class="hd"><span>Command Code</span><span>Updated 1m ago</span></div>
+      <div class="mini h"><span>Account</span><span>5h</span><span>Week</span><span>Month</span></div>
+      <div class="mini"><span>Personal</span><span>42%</span><span>61%</span><span>$49</span></div>
+      <div class="mini"><span>Work</span><span style="color:var(--warn)">88%</span><span>40%</span><span>$22</span></div>
+      <div class="mini"><span>Spare</span><span style="color:var(--bad)">401</span><span></span><span></span></div>
+      <div class="ft"><span>Refresh</span><span>Accounts</span><span>Quit</span></div>
+    </div>
+    <p class="k" style="margin-top:8px;font-size:13px">E. Table: one row per account, hover a cell for its reset time. Scales to many accounts.</p>
+  </div>
+</div>
+<p class="k">Final visuals follow Vitals' design language (system font, SF Symbols, rounded monospaced digits, <code>.numericText()</code> transitions, radius 12 cards). These mocks show layout and density, not final pixels.</p>
+
+<h2 id="onboarding">Onboarding and accounts</h2>
+<p>First launch opens one small window. After that the same screen lives at Accounts in the panel footer.</p>
+<div class="flow">
+  <div class="step"><b>1 · Welcome</b>One line about what Tally does. If <code>~/.commandcode/auth.json</code> holds a working key, offer "Use my cmd login".</div>
+  <div class="step"><b>2 · Paste key</b>Secure field for a <code>user_…</code> key, optional label. Paste from clipboard button.</div>
+  <div class="step"><b>3 · Validate</b>Calls credits + subscriptions. Shows plan and current 5h %, or the exact error (401 revoked, offline).</div>
+  <div class="step"><b>4 · Add another or done</b>Loop to step 2. Done lands in the menu bar with the first account focused.</div>
+</div>
+<h3>Accounts screen</h3>
+<ul>
+  <li>One row per account: drag handle, label (inline rename), plan, status dot with text (OK, Revoked, Offline), enable switch, focus radio, menu (Replace key, Re-check, Remove).</li>
+  <li>Labels default to the plan name plus a number. Duplicate keys are rejected by fingerprint.</li>
+  <li>Remove asks for confirmation and deletes the Keychain item.</li>
+  <li>A revoked key (401) stops polling for that account until the key is replaced or re-checked. The row and panel say "Key revoked".</li>
+</ul>
+
+<h2 id="data">Data source</h2>
+<div class="callout bad"><b>Found while planning:</b> the key in your <code>~/.commandcode/auth.json</code> (from 2026-09-22) gets 401 on every endpoint, <code>/alpha/whoami</code> included. So the endpoint shapes below come from CodexBar's parser and test fixtures, not a live call. M1 starts by confirming them with one working key.</div>
+<table>
+  <thead><tr><th>Endpoint</th><th>Use</th><th>Fields Tally reads</th></tr></thead>
+  <tbody>
+    <tr><td><code>GET /alpha/billing/credits</code></td><td>Every refresh</td><td><code>credits.monthlyCredits</code> (USD left), <code>credits.monthlyCreditsGranted</code>?, <code>credits.purchasedCredits</code>, <code>windowLimits.fiveHour</code> and <code>.weekly</code> as <code>{used, cap, resetAt}</code> (may sit under <code>credits</code>)</td></tr>
+    <tr><td><code>GET /alpha/billing/subscriptions</code></td><td>Onboarding, then every 6 h</td><td><code>data.planId</code>, <code>data.status</code>, <code>data.currentPeriodEnd</code>. <code>data: null</code> means free tier.</td></tr>
+    <tr><td><code>GET /alpha/whoami</code></td><td>Onboarding only</td><td>Name or email for the default label. Shape unconfirmed.</td></tr>
+  </tbody>
+</table>
+<p>Base <code>https://api.commandcode.ai</code>, header <code>Authorization: Bearer user_…</code>, the same routes the <code>cmd</code> 1.38.2 CLI uses. Timeout 15 s. Plan sizes when <code>monthlyCreditsGranted</code> is missing come from a small catalog (Go $10, Pro $30/$80, GOAT $70, Max $150, Ultra $300).</p>
+<pre><code>// credits (fixture from CodexBar tests)
+{"credits":{"monthlyCredits":8,"monthlyCreditsGranted":20},
+ "windowLimits":{"fiveHour":{"used":1,"cap":4,"resetAt":"2026-11-29T03:00:00Z"}}}
+
+// subscriptions
+{"success":true,"data":{"planId":"individual-go","status":"active",
+ "currentPeriodEnd":"2026-12-06T07:28:50.000Z"}}</code></pre>
+<p>Parsing uses <code>Codable</code> structs with lenient number decoding (numbers may arrive as strings, timestamps as ms or ISO 8601). No <code>[String: Any]</code>.</p>
+
+<h2 id="arch">Architecture</h2>
+<div class="diagram">
+<svg viewBox="0 0 860 210" width="100%" role="img" aria-label="Data flow from Keychain through UsageClient to the model and views">
+  <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#888"/></marker></defs>
+  <g stroke="#3a3a3a" fill="#0b0b0b">
+    <rect x="10" y="20" width="170" height="54"/><rect x="10" y="130" width="170" height="54"/>
+    <rect x="240" y="75" width="190" height="54"/>
+    <rect x="490" y="75" width="170" height="54"/>
+    <rect x="720" y="20" width="130" height="44"/><rect x="720" y="82" width="130" height="44"/><rect x="720" y="144" width="130" height="44"/>
+  </g>
+  <text x="22" y="44">KeyStore</text><text x="22" y="62" style="fill:#888">Keychain, 1 item/acct</text>
+  <text x="22" y="154">AccountStore</text><text x="22" y="172" style="fill:#888">JSON, no secrets</text>
+  <text x="252" y="99">UsageClient (actor)</text><text x="252" y="117" style="fill:#888">URLSession, TaskGroup</text>
+  <text x="502" y="99">UsageModel</text><text x="502" y="117" style="fill:#888">@Observable @MainActor</text>
+  <text x="732" y="47">Status item</text><text x="732" y="109">Panel</text><text x="732" y="171">Accounts</text>
+  <g stroke="#888" fill="none" marker-end="url(#ar)">
+    <path d="M180,47 L240,92"/><path d="M180,157 L490,120"/>
+    <path d="M430,102 L490,102"/>
+    <path d="M660,95 L720,45"/><path d="M660,102 L720,104"/><path d="M660,110 L720,163"/>
+  </g>
+</svg>
+</div>
+<pre><code>Tally/
+  Package.swift              // swift-tools 6.0, macOS 15, zero dependencies
+  build.sh  dev.sh           // adapted from Vitals: SwiftPM build, bundle, actool icon, codesign
+  Sources/Tally/
+    App/      TallyApp.swift  MenuBarController.swift  OnboardingWindow.swift
+    Services/ UsageClient.swift  KeyStore.swift  AccountStore.swift  AuthFileImport.swift
+    Models/   Account.swift  UsageSnapshot.swift  UsageModel.swift  PlanCatalog.swift
+    Views/    MenuBarLabel.swift  UsagePanel.swift  AccountRow.swift  Meter.swift
+              OnboardingView.swift  AccountsView.swift  SettingsView.swift
+  Tests/TallyTests/
+    CreditsParsingTests.swift  SubscriptionParsingTests.swift  RefreshPolicyTests.swift
+  Resources/Info.plist        // LSUIElement = YES</code></pre>
+<h3>Core types</h3>
+<pre><code>struct Account: Codable, Identifiable, Hashable {
+    let id: UUID
+    var label: String
+    var isEnabled: Bool
+    var keyFingerprint: String      // SHA-256 prefix, for duplicate checks; the key lives in Keychain
+}
+
+struct UsageWindow: Hashable { let used: Double; let cap: Double; let resetsAt: Date? }
+
+struct UsageSnapshot: Hashable {
+    let fiveHour: UsageWindow?
+    let weekly: UsageWindow?
+    let monthlyRemaining: Double
+    let monthlyGranted: Double?
+    let plan: Plan?
+    let periodEnd: Date?
+    let fetchedAt: Date
+}
+
+enum AccountState: Hashable {
+    case loading
+    case ready(UsageSnapshot)
+    case stale(UsageSnapshot, FetchError)   // keep last good numbers, show the error beside them
+    case failed(FetchError)
+}
+
+enum FetchError: Error, Hashable { case revoked, offline, server(Int), unreadable }</code></pre>
+<h3>Refresh policy</h3>
+<ul>
+  <li>One <code>Task</code> loop in <code>UsageModel</code>, sleeping the chosen interval. Each tick fetches every enabled account concurrently in a <code>withTaskGroup</code>.</li>
+  <li>Pauses on <code>NSWorkspace.willSleepNotification</code>, refreshes on wake.</li>
+  <li>Opening the panel refreshes when the newest data is older than 60 s.</li>
+  <li><code>revoked</code> stops that account until the key changes. <code>offline</code> and 5xx keep the last good snapshot as <code>stale</code> and retry on the next tick (no separate backoff: ticks are minutes apart already).</li>
+  <li>Subscriptions are fetched at onboarding and every 6 h, not every tick.</li>
+</ul>
+
+<h2 id="perf">Performance budget</h2>
+<table>
+  <thead><tr><th>Metric</th><th>Target</th><th>How</th></tr></thead>
+  <tbody>
+    <tr><td>Idle CPU</td><td>0.0%</td><td>Sleeping task, static label, no timers firing between refreshes, no repeating animation in the status item (Vitals rule).</td></tr>
+    <tr><td>Memory</td><td>&lt; 30 MB</td><td>No WebKit, no charts, no dependencies.</td></tr>
+    <tr><td>Panel open</td><td>&lt; 50 ms</td><td>Renders cached snapshots first, refreshes behind them.</td></tr>
+    <tr><td>Network</td><td>1 request per account per tick</td><td>Credits only. Subscriptions every 6 h.</td></tr>
+    <tr><td>Binary</td><td>&lt; 5 MB</td><td>Swift + system frameworks only.</td></tr>
+  </tbody>
+</table>
+<p class="k">Countdowns in the panel tick once a minute and only while the panel is open. The status item label never shows a countdown.</p>
+
+<h2 id="security">Keys and security</h2>
+<ul>
+  <li>Each key is one generic-password Keychain item (service <code>com.rafay.tally</code>, account = the account's UUID). Nothing secret touches UserDefaults, JSON or logs.</li>
+  <li>Keys are read from Keychain at fetch time and not held in the model.</li>
+  <li>Sign every build with the existing "Vitals Local Signing" cert. Ad-hoc signatures change each build and Keychain would prompt on every rebuild.</li>
+  <li>The secure field never echoes the key. The UI shows <code>user_…a1b2</code> (prefix + last 4) at most.</li>
+  <li>Requests go only to <code>api.commandcode.ai</code> over HTTPS. No analytics, no crash reporter in v1.</li>
+</ul>
+
+<h2 id="milestones">Milestones</h2>
+<table>
+  <thead><tr><th>#</th><th>Deliverable</th><th>Done when</th></tr></thead>
+  <tbody>
+    <tr><td>M0</td><td>Scaffold: Package.swift, build.sh, dev.sh, LSUIElement app with an empty status item</td><td><code>./dev.sh</code> launches "Tally Dev" in the menu bar</td></tr>
+    <tr><td>M1</td><td><code>UsageClient</code> + Codable parsing + plan catalog, fixture tests</td><td>One working key confirms the live response shape; <code>swift test</code> green</td></tr>
+    <tr><td>M2</td><td><code>KeyStore</code>, <code>AccountStore</code>, <code>UsageModel</code> with the refresh policy</td><td>Two accounts refresh concurrently; a revoked key stops polling</td></tr>
+    <tr><td>M3</td><td>Status item label + panel (picked styles)</td><td>Numbers match the Command Code portal for every account</td></tr>
+    <tr><td>M4</td><td>Onboarding window + Accounts screen + Settings (interval, launch at login)</td><td>Fresh install to two accounts in under a minute</td></tr>
+    <tr><td>M5</td><td>Icon, DMG, cask in <code>rafay99-epic/homebrew-apps</code>, GitHub release workflow copied from Vitals</td><td><code>brew install --cask rafay99-epic/apps/tally</code> works</td></tr>
+    <tr><td>v1.1</td><td>Threshold notifications, "Use with cmd", floating widget</td><td>Picked from the open questions</td></tr>
+  </tbody>
+</table>
+<p class="k">M0 to M4 is a day of focused work. Most of the risk is in M1 (undocumented API) and M3 (status item sizing, which Vitals already solved in <code>MenuBarController</code> and <code>MenuBarHost</code>).</p>
+
+<h2 id="questions">Open questions</h2>
+<div class="q"><b>1. Label and panel style?</b><span class="rec">Recommend A (focused account ring) + D (detailed panel). Pick from the mocks above.</span></div>
+<div class="q"><b>2. Should "switch account" also switch the cmd CLI?</b><span class="rec">v1 switches what Tally shows. v1.1 could add "Use with cmd", which writes the key to <code>~/.commandcode/auth.json</code> after backing up the old file. Useful when one account hits its 5h cap. Say if you want it in v1.</span></div>
+<div class="q"><b>3. Name?</b><span class="rec">Working name Tally (folder <code>~/code/Tally</code>, bundle <code>com.rafay.tally</code>). Easy to rename before M5.</span></div>
+<div class="q"><b>4. Repo and release?</b><span class="rec">Public repo + Vitals' release pipeline and Homebrew tap, or keep it local and private? Default: private repo, local builds until M4.</span></div>
+<div class="q"><b>5. Notifications in v1?</b><span class="rec">Default: v1.1. A 5h-at-80% ping is cheap to add once the model exists.</span></div>
+
+<h2 id="risks">Risks</h2>
+<ul>
+  <li><b>Undocumented API.</b> <code>/alpha/billing/*</code> has no public contract. Mitigation: lenient parsing, a clear "Command Code changed its API" state, fixtures make the fix quick.</li>
+  <li><b>Key lifetime.</b> Your CLI key was revoked silently. Tally must make 401 obvious and replacing a key one step.</li>
+  <li><b>Rate limits.</b> Unknown. 1 request per account per 5 min is well below anything CodexBar users report.</li>
+  <li><b>Keychain prompts.</b> Solved by stable signing, as in Vitals.</li>
+</ul>
+
+<footer>Last updated 2026-11-28 · Sources: CodexBar <code>a26ca57</code> Command Code provider, command-code CLI 1.38.2, Vitals desktop conventions</footer>
+</main>
+</div>
+</body>
+</html>

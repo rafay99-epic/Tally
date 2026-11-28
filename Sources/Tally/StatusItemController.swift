@@ -1,0 +1,112 @@
+import AppKit
+import SwiftUI
+import TallyState
+import TallyUI
+
+/// The menu bar item. Left click opens the usage panel; right click picks the focused account.
+///
+/// The label is a template image plus plain text set straight on the button, redrawn only when
+/// the summary changes. No SwiftUI and nothing animated in the bar: macOS re-renders a status
+/// item on every change, so a moving label costs CPU even with every window closed.
+@MainActor
+final class StatusItemController: NSObject, NSPopoverDelegate {
+    private let accounts: AccountStore
+    private let usage: UsageStore
+    private let windows: WindowController
+    private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+    private lazy var popover = makePopover()
+
+    init(accounts: AccountStore, usage: UsageStore, windows: WindowController) {
+        self.accounts = accounts
+        self.usage = usage
+        self.windows = windows
+        super.init()
+        guard let button = item.button else { return }
+        button.target = self
+        button.action = #selector(clicked)
+        button.sendAction(on: [.leftMouseUp, .rightMouseUp])
+        button.imagePosition = .imageLeading
+        button.font = .monospacedDigitSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
+        render(usage.menuBarSummary)
+        observeChanges(of: { usage.menuBarSummary }) { [weak self] in self?.render($0) }
+    }
+
+    private func render(_ summary: MenuBarSummary) {
+        guard let button = item.button else { return }
+        button.image = StatusIcon.image(for: summary)
+        button.title = summary.text
+        button.setAccessibilityLabel(summary.text.isEmpty ? "Tally" : "Tally, 5 hour window \(summary.text) used")
+    }
+
+    @objc private func clicked() {
+        if NSApp.currentEvent?.type == .rightMouseUp {
+            showMenu()
+        } else if popover.isShown {
+            popover.performClose(nil)
+        } else if let button = item.button {
+            popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+            popover.contentViewController?.view.window?.makeKey()
+            Task { await usage.refreshIfStale() }
+        }
+    }
+
+    private func makePopover() -> NSPopover {
+        let panel = UsagePanel(
+            openAccounts: { [weak self] in
+                self?.popover.performClose(nil)
+                self?.windows.showAccounts()
+            },
+            quit: { NSApp.terminate(nil) }
+        )
+        .environment(accounts)
+        .environment(usage)
+        let host = NSHostingController(rootView: panel)
+        host.sizingOptions = .preferredContentSize
+        let popover = NSPopover()
+        popover.contentViewController = host
+        popover.behavior = .transient
+        popover.appearance = NSAppearance(named: .darkAqua)
+        popover.delegate = self
+        return popover
+    }
+
+    // MARK: Right-click menu
+
+    private func showMenu() {
+        let menu = NSMenu()
+        for account in accounts.enabled {
+            let entry = NSMenuItem(title: account.label, action: #selector(focus(_:)), keyEquivalent: "")
+            entry.target = self
+            entry.representedObject = account.id
+            entry.state = accounts.focused?.id == account.id ? .on : .off
+            menu.addItem(entry)
+        }
+        if !accounts.enabled.isEmpty { menu.addItem(.separator()) }
+        menu.addItem(action("Refresh", #selector(refresh), key: "r"))
+        menu.addItem(action(accounts.accounts.isEmpty ? "Add Account…" : "Accounts…", #selector(openAccounts), key: ","))
+        menu.addItem(.separator())
+        menu.addItem(NSMenuItem(title: "Quit Tally", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
+        // Attach only for this click so a left click keeps opening the panel.
+        item.menu = menu
+        item.button?.performClick(nil)
+        item.menu = nil
+    }
+
+    private func action(_ title: String, _ selector: Selector, key: String) -> NSMenuItem {
+        let entry = NSMenuItem(title: title, action: selector, keyEquivalent: key)
+        entry.target = self
+        return entry
+    }
+
+    @objc private func focus(_ sender: NSMenuItem) {
+        accounts.focusedID = sender.representedObject as? UUID
+    }
+
+    @objc private func refresh() {
+        Task { await usage.refresh() }
+    }
+
+    @objc private func openAccounts() {
+        accounts.accounts.isEmpty ? windows.showOnboarding() : windows.showAccounts()
+    }
+}

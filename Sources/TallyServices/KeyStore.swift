@@ -1,0 +1,58 @@
+import Foundation
+import Security
+
+/// Where API keys live. `Keychain` is the real one; tests use an in-memory store.
+public protocol KeyStoring: Sendable {
+    func key(for id: UUID) -> String?
+    func save(_ key: String, for id: UUID) throws
+    func delete(for id: UUID)
+}
+
+public struct KeychainError: Error, Hashable {
+    public let status: OSStatus
+}
+
+/// One generic-password item per account: service = the app's bundle id, account = the account's UUID.
+/// Dev and stable builds have different bundle ids, so their keys never mix.
+public struct Keychain: KeyStoring {
+    private let service: String
+
+    public init(service: String = Bundle.main.bundleIdentifier ?? "com.syntaxlabtechnology.tally") {
+        self.service = service
+    }
+
+    private func query(_ id: UUID) -> [String: Any] {
+        [kSecClass as String: kSecClassGenericPassword,
+         kSecAttrService as String: service,
+         kSecAttrAccount as String: id.uuidString]
+    }
+
+    public func key(for id: UUID) -> String? {
+        var query = query(id)
+        query[kSecReturnData as String] = true
+        query[kSecMatchLimit as String] = kSecMatchLimitOne
+        var result: AnyObject?
+        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess,
+              let data = result as? Data else { return nil }
+        return String(decoding: data, as: UTF8.self)
+    }
+
+    public func save(_ key: String, for id: UUID) throws {
+        let data = Data(key.utf8)
+        let status = SecItemUpdate(query(id) as CFDictionary, [kSecValueData as String: data] as CFDictionary)
+        guard status == errSecItemNotFound else {
+            if status != errSecSuccess { throw KeychainError(status: status) }
+            return
+        }
+        var add = query(id)
+        add[kSecValueData as String] = data
+        add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
+        add[kSecAttrLabel as String] = "Tally: Command Code API key"
+        let added = SecItemAdd(add as CFDictionary, nil)
+        if added != errSecSuccess { throw KeychainError(status: added) }
+    }
+
+    public func delete(for id: UUID) {
+        SecItemDelete(query(id) as CFDictionary)
+    }
+}
