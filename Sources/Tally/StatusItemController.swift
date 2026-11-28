@@ -52,18 +52,25 @@ final class StatusItemController: NSObject {
             showMenu()
         } else if popover.isShown {
             popover.performClose(nil)
-        } else if let button = item.button {
-            popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
-            popover.contentViewController?.view.window?.makeKey()
-            Task { await usage.refreshIfStale() }
+        } else {
+            showPanel()
         }
+    }
+
+    /// Opens the usage panel under the status item. Launching with `--show-panel` calls this once,
+    /// so the panel can be checked without clicking.
+    func showPanel() {
+        guard let button = item.button else { return }
+        popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+        popover.contentViewController?.view.window?.makeKey()
+        Task { await usage.refreshIfStale() }
     }
 
     private func makePopover() -> NSPopover {
         let panel = UsagePanel(
             openAccounts: { [weak self] in
                 self?.popover.performClose(nil)
-                self?.windows.showAccounts()
+                self?.windows.showAccountsOrOnboarding()
             },
             quit: { NSApp.terminate(nil) }
         )
@@ -74,7 +81,6 @@ final class StatusItemController: NSObject {
         let popover = NSPopover()
         popover.contentViewController = host
         popover.behavior = .transient
-        popover.appearance = NSAppearance(named: .darkAqua)
         return popover
     }
 

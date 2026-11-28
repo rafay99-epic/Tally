@@ -1,17 +1,20 @@
 import Foundation
 import SwiftUI
+import TallyModels
 
-/// Colors and formatting shared by every Tally view. True black, white primary text.
+/// Status colors and formatting shared by every Tally view.
 enum Style {
-    static let background = Color.black
-    static let separator = Color.white.opacity(0.12)
-    static let track = Color.white.opacity(0.16)
-    static let warn = Color(red: 0.95, green: 0.72, blue: 0.29)
-    static let bad = Color(red: 1, green: 0.42, blue: 0.42)
+    /// System green until 80% used, orange to 95%, red after.
+    static func tint(for fraction: Double) -> Color {
+        fraction >= 0.95 ? .red : fraction >= 0.8 ? .orange : .green
+    }
 
-    /// White until 80% used, amber to 95%, red after.
-    static func fill(for fraction: Double) -> Color {
-        fraction >= 0.95 ? bad : fraction >= 0.8 ? warn : .white
+    static func tint(for error: FetchError?) -> Color {
+        switch error {
+        case nil: .green
+        case .revoked?: .red
+        default: .orange
+        }
     }
 }
 

@@ -15,45 +15,85 @@ public struct OnboardingView: View {
     }
 
     public var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 16) {
             if !started {
-                Text("Tally").font(.largeTitle.weight(.semibold))
-                Text("Command Code usage for every account, in your menu bar.")
-                    .foregroundStyle(.secondary)
-                Spacer()
-                HStack {
-                    Spacer()
-                    Button("Add an account") { started = true }
-                        .keyboardShortcut(.defaultAction)
-                }
+                welcome
             } else if case .saved(let account) = flow.phase {
-                Text("\(account.label) added").font(.title2.weight(.semibold))
-                Text(summary(for: account)).foregroundStyle(.secondary).monospacedDigit()
-                Spacer()
-                HStack {
-                    Button("Add another") { flow.reset() }
-                    Spacer()
-                    Button("Done", action: done).keyboardShortcut(.defaultAction)
-                }
+                saved(account)
             } else {
+                header(symbol: "key.horizontal", tint: .accentColor, title: "Add an account",
+                       subtitle: "Tally checks the key with Command Code before saving it to your Keychain.")
                 KeyEntryView(flow: flow)
-                Spacer()
             }
         }
-        .padding(24)
-        .frame(width: 440, height: 240)
-        .foregroundStyle(.white)
-        .background(Style.background)
+        .padding(.horizontal, 28)
+        .padding(.top, 36)
+        .padding(.bottom, 24)
+        .frame(width: 480, height: 360, alignment: .top)
+    }
+
+    private var welcome: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            header(symbol: "gauge.with.dots.needle.33percent", tint: .accentColor, title: "Welcome to Tally",
+                   subtitle: "Command Code usage for every account, right in your menu bar.")
+            VStack(alignment: .leading, spacing: 10) {
+                feature("menubar.rectangle", "5 hour usage of the account you pick, always visible")
+                feature("chart.bar.xaxis", "Weekly and monthly limits with reset times, one click away")
+                feature("person.2", "As many accounts as you have keys, kept in your Keychain")
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .insetCard(fill: 0.35)
+            Spacer(minLength: 0)
+            HStack {
+                Spacer()
+                Button("Add Account") { started = true }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
+                    .keyboardShortcut(.defaultAction)
+            }
+        }
+    }
+
+    private func saved(_ account: Account) -> some View {
+        VStack(alignment: .leading, spacing: 16) {
+            header(symbol: "checkmark.seal.fill", tint: .green, title: "\(account.label) added", subtitle: summary(for: account))
+            Spacer(minLength: 0)
+            HStack {
+                Button("Add Another") { flow.reset() }
+                    .controlSize(.large)
+                Spacer()
+                Button("Done", action: done)
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
+                    .keyboardShortcut(.defaultAction)
+            }
+        }
+    }
+
+    private func header(symbol: String, tint: Color, title: String, subtitle: String) -> some View {
+        HStack(alignment: .top, spacing: 14) {
+            IconTile(symbol: symbol, tint: tint, size: 48, font: .system(size: 22, weight: .medium), cornerRadius: 12)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title).font(.system(size: 22, weight: .bold))
+                Text(subtitle).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    private func feature(_ symbol: String, _ text: String) -> some View {
+        HStack(spacing: 10) {
+            IconTile(symbol: symbol, tint: .accentColor, size: 22, font: .system(size: 11, weight: .medium), cornerRadius: 6)
+            Text(text).font(.system(size: 12.5))
+        }
     }
 
     private func summary(for account: Account) -> String {
         var parts: [String] = []
         if let plan = usage.plans[account.id] { parts.append(plan.plan.name) }
-        if let fiveHour = usage.statuses[account.id]?.usage?.fiveHour {
-            parts.append("\(fiveHour.percent)% of the 5 hour window used")
-        }
-        if let usage = usage.statuses[account.id]?.usage {
-            parts.append("\(Format.dollars(usage.monthlyRemaining)) left this month")
+        if let reading = usage.statuses[account.id]?.usage {
+            if let fiveHour = reading.fiveHour { parts.append("\(fiveHour.percent)% of the 5 hour window used") }
+            parts.append("\(Format.dollars(reading.monthlyRemaining)) left this month")
         }
         return parts.joined(separator: " · ")
     }

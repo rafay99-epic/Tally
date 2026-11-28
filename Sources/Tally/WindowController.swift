@@ -45,12 +45,16 @@ final class WindowController {
         present(accountsWindow)
     }
 
+    /// Vitals-style window: content runs under a transparent title bar, so the view's own header
+    /// sits beside the traffic lights. The title stays for the Window menu and accessibility.
     private func window(_ title: String, _ view: some View) -> NSWindow {
         let window = NSWindow(contentViewController: NSHostingController(rootView: view))
         window.title = title
-        window.styleMask = [.titled, .closable]
+        window.styleMask = [.titled, .closable, .fullSizeContentView]
+        window.titlebarAppearsTransparent = true
+        window.titleVisibility = .hidden
+        window.isMovableByWindowBackground = true
         window.isReleasedWhenClosed = false
-        window.backgroundColor = .black
         window.center()
         return window
     }

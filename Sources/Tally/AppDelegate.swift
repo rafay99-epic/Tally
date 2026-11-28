@@ -38,7 +38,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             },
         ]
 
-        if accounts.accounts.isEmpty { windows.showOnboarding() }
+        if CommandLine.arguments.contains("--show-panel") {
+            // Give the status item a moment to get its window before anchoring the popover to it.
+            Task { [weak self] in
+                try? await Task.sleep(for: .seconds(1))
+                self?.statusItem?.showPanel()
+            }
+        } else if accounts.accounts.isEmpty {
+            windows.showOnboarding()
+        }
     }
 
     private func resumeAfterWake() {
