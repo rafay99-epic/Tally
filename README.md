@@ -33,7 +33,7 @@ CODESIGN_IDENTITY="Developer ID Application: …" ./dev.sh
 | `TallyServices` | `CommandCodeAPI`, `Keychain`, `PreferencesStore`, `CLILogin` (read-only), `KeyHint` | Models |
 | `TallyState` | `AccountStore`, `UsageStore` (refresh policy), `KeyFlow` (paste, validate, save), `LoginItem` | Models, Services |
 | `TallyUI` | SwiftUI views: `UsagePanel`, `OnboardingView`, `AccountsView` | Models, State |
-| `Tally` | App: entry point, status item, popover, windows | State, UI |
+| `Tally` | App: entry point, status item, popover, windows; builds the live services | all of the above |
 
 Views never call services. Services never import SwiftUI or AppKit. Live services are created in
 one place, `AppDelegate`.

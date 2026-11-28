@@ -62,7 +62,6 @@ public struct CommandCodeAPI: UsageFetching {
             weekly: limits?.weekly?.window,
             monthlyRemaining: body.credits.monthlyCredits.value,
             monthlyGranted: body.credits.monthlyCreditsGranted?.value,
-            purchased: body.credits.purchasedCredits?.value ?? 0,
             fetchedAt: fetchedAt
         )
     }
@@ -72,7 +71,7 @@ public struct CommandCodeAPI: UsageFetching {
             throw .unreadable
         }
         // Only an explicit `"data": null` on success means free tier.
-        return body.data.map { Subscription(planID: $0.planId, status: $0.status ?? "unknown", periodEnd: $0.currentPeriodEnd?.date) }
+        return body.data.map { Subscription(planID: $0.planId, periodEnd: $0.currentPeriodEnd?.date) }
     }
 }
 
@@ -82,18 +81,16 @@ private struct CreditsBody: Decodable {
     struct Credits: Decodable {
         let monthlyCredits: LenientNumber
         let monthlyCreditsGranted: LenientNumber?
-        let purchasedCredits: LenientNumber?
         let windowLimits: WindowLimits?
 
         init(from decoder: any Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             monthlyCredits = try c.decode(LenientNumber.self, forKey: .monthlyCredits)
             monthlyCreditsGranted = try? c.decodeIfPresent(LenientNumber.self, forKey: .monthlyCreditsGranted)
-            purchasedCredits = try? c.decodeIfPresent(LenientNumber.self, forKey: .purchasedCredits)
             windowLimits = try? c.decodeIfPresent(WindowLimits.self, forKey: .windowLimits)
         }
 
-        enum CodingKeys: String, CodingKey { case monthlyCredits, monthlyCreditsGranted, purchasedCredits, windowLimits }
+        enum CodingKeys: String, CodingKey { case monthlyCredits, monthlyCreditsGranted, windowLimits }
     }
 
     let credits: Credits
@@ -137,7 +134,6 @@ private struct Limit: Decodable {
 private struct SubscriptionBody: Decodable {
     struct Payload: Decodable {
         let planId: String
-        let status: String?
         let currentPeriodEnd: LenientDate?
     }
 

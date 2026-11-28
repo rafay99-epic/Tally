@@ -18,8 +18,14 @@ final class WindowController {
         self.loginItem = loginItem
     }
 
+    /// Onboarding when there are no accounts yet, the Accounts window otherwise.
+    func showAccountsOrOnboarding() {
+        accounts.accounts.isEmpty ? showOnboarding() : showAccounts()
+    }
+
     func showOnboarding() {
-        if onboarding == nil {
+        // A closed onboarding window is rebuilt so it starts again at the welcome step.
+        if onboarding?.isVisible != true {
             let view = OnboardingView(accounts: accounts, usage: usage) { [weak self] in
                 self?.onboarding?.close()
             }

@@ -10,7 +10,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let loginItem = LoginItem()
     private lazy var windows = WindowController(accounts: accounts, usage: usage, loginItem: loginItem)
     private var statusItem: StatusItemController?
-    private var wakeObserver: NSObjectProtocol?
+    private var sleepObservers: [NSObjectProtocol] = []
 
     override init() {
         let keys = Keychain()
@@ -26,18 +26,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         statusItem = StatusItemController(accounts: accounts, usage: usage, windows: windows)
         usage.start()
 
-        // The loop's sleep does not count time the Mac spent asleep, so read fresh numbers on wake.
-        wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
-            forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
-        ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.usage.start() }
-        }
+        // No polling while the Mac sleeps. On wake, give Wi-Fi a few seconds to reconnect before
+        // the first read, or every account would come back "Offline" until the next tick.
+        let center = NSWorkspace.shared.notificationCenter
+        sleepObservers = [
+            center.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.usage.stop() }
+            },
+            center.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.resumeAfterWake() }
+            },
+        ]
 
         if accounts.accounts.isEmpty { windows.showOnboarding() }
     }
 
+    private func resumeAfterWake() {
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(10))
+            self?.usage.start()
+        }
+    }
+
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        accounts.accounts.isEmpty ? windows.showOnboarding() : windows.showAccounts()
+        windows.showAccountsOrOnboarding()
         return false
     }
 }

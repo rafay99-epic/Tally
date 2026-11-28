@@ -27,6 +27,8 @@ public final class KeyFlow {
     }
     public var label = ""
     public private(set) var phase: Phase = .editing
+    /// The key `cmd login` saved, read once. Whether it still works is up to `submit`.
+    public let cliKey: String?
 
     private let accounts: AccountStore
     private let usage: UsageStore
@@ -35,14 +37,12 @@ public final class KeyFlow {
         self.mode = mode
         self.accounts = accounts
         self.usage = usage
+        cliKey = mode == .add ? CLILogin.savedKey() : nil
     }
 
     public var canSubmit: Bool {
         phase != .validating && key.trimmingCharacters(in: .whitespacesAndNewlines).count > 8
     }
-
-    /// The key `cmd login` saved, if there is one. Whether it works is up to `submit`.
-    public var cliKey: String? { CLILogin.savedKey() }
 
     public func submit() async {
         guard canSubmit else { return }
@@ -63,8 +63,11 @@ public final class KeyFlow {
                 account = try accounts.add(key: key, label: name.isEmpty ? accounts.defaultLabel(for: plan?.plan ?? .free) : name)
             case .replace(let id):
                 try accounts.replaceKey(id, with: key)
-                guard let existing = accounts.accounts.first(where: { $0.id == id }) else { return }
-                account = existing
+                guard let updated = accounts.accounts.first(where: { $0.id == id }) else {
+                    phase = .failed("This account was removed.")
+                    return
+                }
+                account = updated
             }
             usage.seed(account.id, usage: snapshot, plan: plan)
             key = ""

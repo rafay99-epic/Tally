@@ -7,8 +7,9 @@ import TallyServices
 ///
 /// - One loop refreshes all enabled accounts every `refreshMinutes`, concurrently.
 /// - A revoked key is skipped until its key is replaced or re-checked.
-/// - Offline and server errors keep the last good reading on screen as `.stale`.
+/// - Offline, server and Keychain errors keep the last good reading on screen as `.stale`.
 /// - Subscriptions are re-read every 6 hours, not every tick.
+/// - Disabled accounts are never fetched.
 @MainActor @Observable
 public final class UsageStore {
     public static let refreshChoices = [2, 5, 15]
@@ -17,6 +18,7 @@ public final class UsageStore {
 
     public private(set) var statuses: [UUID: AccountStatus] = [:]
     public private(set) var plans: [UUID: PlanInfo] = [:]
+    /// When the last full refresh started. Single-account re-checks leave it alone.
     public private(set) var lastRefresh: Date?
     public private(set) var inFlight: Set<UUID> = []
 
@@ -54,28 +56,34 @@ public final class UsageStore {
 
     // MARK: Loop
 
-    /// Starts (or restarts) the refresh loop. The first refresh runs immediately.
+    /// Starts (or restarts) the refresh loop, refreshing immediately. Restarting only resets the
+    /// timer: a refresh already running finishes, because it runs outside the loop's task.
     public func start() {
         loop?.cancel()
         loop = Task { [weak self] in
             while !Task.isCancelled {
-                guard let self else { return }
-                await self.refresh()
-                try? await Task.sleep(for: .seconds(self.refreshMinutes * 60))
+                guard let minutes = self?.kick() else { return }
+                try? await Task.sleep(for: .seconds(minutes * 60))
             }
         }
     }
 
+    /// Stops the loop, for example while the Mac sleeps.
     public func stop() {
         loop?.cancel()
         loop = nil
+    }
+
+    private func kick() -> Int {
+        Task { await refresh() }
+        return refreshMinutes
     }
 
     // MARK: Refresh
 
     /// Refreshes every enabled account whose key is not known to be revoked.
     public func refresh() async {
-        await fetch(accounts.enabled.map(\.id).filter { statuses[$0]?.error != .revoked })
+        await fetch(accounts.enabled.map(\.id).filter { statuses[$0]?.error != .revoked }, full: true)
     }
 
     /// Refreshes when the panel opens: data older than a minute, or an enabled account never read.
@@ -85,10 +93,17 @@ public final class UsageStore {
         await refresh()
     }
 
-    /// Reads one account now, revoked or not. Use after re-enabling it or on "Re-check".
+    /// Reads one enabled account now, revoked or not. Use on "Re-check".
     public func recheck(_ id: UUID) async {
+        guard accounts.enabled.contains(where: { $0.id == id }) else { return }
         planCheckedAt[id] = nil
-        await fetch([id])
+        await fetch([id], full: false)
+    }
+
+    /// Turns an account on or off; turning it on reads it straight away.
+    public func setEnabled(_ id: UUID, _ isEnabled: Bool) async {
+        accounts.setEnabled(id, isEnabled)
+        if isEnabled { await recheck(id) }
     }
 
     /// Validates a key that is not saved yet. Usage must load; the plan is best effort.
@@ -117,19 +132,21 @@ public final class UsageStore {
         let plan: Result<Subscription?, FetchError>?
     }
 
-    private func fetch(_ ids: [UUID]) async {
+    private func fetch(_ ids: [UUID], full: Bool) async {
         let ids = ids.filter { !inFlight.contains($0) }
-        guard !ids.isEmpty else { return }
         let started = now()
+        if full { lastRefresh = started }
+        guard !ids.isEmpty else { return }
         inFlight.formUnion(ids)
         let jobs = ids.map { id in
-            (id: id, key: keys.key(for: id), wantsPlan: planCheckedAt[id].map { started.timeIntervalSince($0) > Self.subscriptionTTL } ?? true)
+            (id: id, wantsPlan: planCheckedAt[id].map { started.timeIntervalSince($0) > Self.subscriptionTTL } ?? true)
         }
 
         let fetcher = fetcher
+        let keys = keys
         let readings = await withTaskGroup(of: Reading.self) { group in
             for job in jobs {
-                group.addTask { await Self.read(job.id, key: job.key, wantsPlan: job.wantsPlan, from: fetcher) }
+                group.addTask { await Self.read(job.id, wantsPlan: job.wantsPlan, keys: keys, fetcher: fetcher) }
             }
             var all: [Reading] = []
             for await reading in group { all.append(reading) }
@@ -141,7 +158,6 @@ public final class UsageStore {
             apply(reading, at: started)
         }
         inFlight.subtract(ids)
-        lastRefresh = started
         statuses = statuses.filter { known.contains($0.key) }
         plans = plans.filter { known.contains($0.key) }
     }
@@ -161,9 +177,18 @@ public final class UsageStore {
         }
     }
 
-    /// One account's requests, run off the main actor. A missing Keychain item reads as revoked.
-    private nonisolated static func read(_ id: UUID, key: String?, wantsPlan: Bool, from fetcher: any UsageFetching) async -> Reading {
-        guard let key else { return Reading(id: id, usage: .failure(.revoked), plan: nil) }
+    /// One account's Keychain read and requests, off the main actor so a Keychain prompt never
+    /// blocks the UI. No saved key reads as revoked; a refused Keychain read does not.
+    private nonisolated static func read(
+        _ id: UUID, wantsPlan: Bool, keys: any KeyStoring, fetcher: any UsageFetching
+    ) async -> Reading {
+        let key: String
+        do {
+            guard let saved = try keys.key(for: id) else { return Reading(id: id, usage: .failure(.revoked), plan: nil) }
+            key = saved
+        } catch {
+            return Reading(id: id, usage: .failure(.keychain), plan: nil)
+        }
         let usage: Result<Usage, FetchError>
         do { usage = .success(try await fetcher.usage(key: key)) } catch { usage = .failure(error) }
         // Skip the plan when usage failed: the same error would come back.
@@ -180,11 +205,10 @@ public final class UsageStore {
         statuses[id]?.usage?.monthlyWindow(plan: plans[id]?.plan, periodEnd: plans[id]?.periodEnd)
     }
 
-    /// The status item's ring and text: the focused account's 5 hour usage.
+    /// What the status item shows: the focused account's 5 hour window.
     public var menuBarSummary: MenuBarSummary {
-        guard let account = accounts.focused, let status = statuses[account.id] else { return .empty }
-        if status.error == .revoked { return MenuBarSummary(fraction: nil, text: "!") }
-        guard let window = status.usage?.fiveHour else { return .empty }
-        return MenuBarSummary(fraction: window.fraction, text: "\(Int((window.fraction * 100).rounded()))%")
+        guard let account = accounts.focused, let status = statuses[account.id] else { return .idle }
+        if status.error == .revoked { return .revoked }
+        return status.usage?.fiveHour.map(MenuBarSummary.fiveHour) ?? .idle
     }
 }

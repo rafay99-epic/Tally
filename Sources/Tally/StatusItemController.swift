@@ -9,7 +9,7 @@ import TallyUI
 /// the summary changes. No SwiftUI and nothing animated in the bar: macOS re-renders a status
 /// item on every change, so a moving label costs CPU even with every window closed.
 @MainActor
-final class StatusItemController: NSObject, NSPopoverDelegate {
+final class StatusItemController: NSObject {
     private let accounts: AccountStore
     private let usage: UsageStore
     private let windows: WindowController
@@ -34,8 +34,17 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
     private func render(_ summary: MenuBarSummary) {
         guard let button = item.button else { return }
         button.image = StatusIcon.image(for: summary)
-        button.title = summary.text
-        button.setAccessibilityLabel(summary.text.isEmpty ? "Tally" : "Tally, 5 hour window \(summary.text) used")
+        switch summary {
+        case .idle:
+            button.title = ""
+            button.setAccessibilityLabel("Tally")
+        case .revoked:
+            button.title = ""
+            button.setAccessibilityLabel("Tally, key revoked")
+        case .fiveHour(let window):
+            button.title = "\(window.percent)%"
+            button.setAccessibilityLabel("Tally, \(window.percent)% of the 5 hour window used")
+        }
     }
 
     @objc private func clicked() {
@@ -66,7 +75,6 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
         popover.contentViewController = host
         popover.behavior = .transient
         popover.appearance = NSAppearance(named: .darkAqua)
-        popover.delegate = self
         return popover
     }
 
@@ -107,6 +115,6 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
     }
 
     @objc private func openAccounts() {
-        accounts.accounts.isEmpty ? windows.showOnboarding() : windows.showAccounts()
+        windows.showAccountsOrOnboarding()
     }
 }

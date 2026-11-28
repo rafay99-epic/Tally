@@ -14,6 +14,9 @@ public struct UsageWindow: Hashable, Sendable {
 
     /// Share of the window used, clamped to 0...1.
     public var fraction: Double { min(max(used / cap, 0), 1) }
+
+    /// `fraction` as a whole percentage, for labels.
+    public var percent: Int { Int((fraction * 100).rounded()) }
 }
 
 /// One reading of `/alpha/billing/credits`.
@@ -24,8 +27,6 @@ public struct Usage: Hashable, Sendable {
     public let monthlyRemaining: Double
     /// Monthly plan credits granted, in USD, when the API reports it.
     public let monthlyGranted: Double?
-    /// Top-up credits bought outside the plan, in USD.
-    public let purchased: Double
     public let fetchedAt: Date
 
     public init(
@@ -33,14 +34,12 @@ public struct Usage: Hashable, Sendable {
         weekly: UsageWindow?,
         monthlyRemaining: Double,
         monthlyGranted: Double?,
-        purchased: Double,
         fetchedAt: Date
     ) {
         self.fiveHour = fiveHour
         self.weekly = weekly
         self.monthlyRemaining = monthlyRemaining
         self.monthlyGranted = monthlyGranted
-        self.purchased = purchased
         self.fetchedAt = fetchedAt
     }
 
@@ -55,12 +54,10 @@ public struct Usage: Hashable, Sendable {
 /// One reading of `/alpha/billing/subscriptions`.
 public struct Subscription: Hashable, Sendable {
     public let planID: String
-    public let status: String
     public let periodEnd: Date?
 
-    public init(planID: String, status: String, periodEnd: Date?) {
+    public init(planID: String, periodEnd: Date?) {
         self.planID = planID
-        self.status = status
         self.periodEnd = periodEnd
     }
 

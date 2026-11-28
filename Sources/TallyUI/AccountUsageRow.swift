@@ -41,8 +41,8 @@ struct AccountUsageRow: View {
 
     private func windowText(_ window: UsageWindow?) -> String {
         guard let window else { return "n/a" }
-        let reset = Format.countdown(to: window.resetsAt, from: now)
-        return reset.isEmpty ? Format.percent(window.fraction) : "\(Format.percent(window.fraction)) · \(reset)"
+        let reset = Format.reset(at: window.resetsAt, from: now)
+        return reset.isEmpty ? "\(window.percent)%" : "\(window.percent)% · \(reset)"
     }
 
     private func errorText(_ error: FetchError, usage: Usage?) -> String {

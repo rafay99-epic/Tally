@@ -50,7 +50,7 @@ public struct OnboardingView: View {
         var parts: [String] = []
         if let plan = usage.plans[account.id] { parts.append(plan.plan.name) }
         if let fiveHour = usage.statuses[account.id]?.usage?.fiveHour {
-            parts.append("\(Format.percent(fiveHour.fraction)) of the 5 hour window used")
+            parts.append("\(fiveHour.percent)% of the 5 hour window used")
         }
         if let usage = usage.statuses[account.id]?.usage {
             parts.append("\(Format.dollars(usage.monthlyRemaining)) left this month")

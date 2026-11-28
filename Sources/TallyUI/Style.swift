@@ -16,18 +16,15 @@ enum Style {
 }
 
 enum Format {
-    static func percent(_ fraction: Double) -> String {
-        "\(Int((fraction * 100).rounded()))%"
-    }
-
-    /// `34m`, `2h 10m`, `3d 4h`. Empty once the moment has passed.
-    static func countdown(to date: Date?, from now: Date) -> String {
+    /// When a window resets: `34m` or `2h 10m` within a day, the weekday (`Tue`) after that.
+    /// Empty once the moment has passed.
+    static func reset(at date: Date?, from now: Date) -> String {
         guard let date, date > now else { return "" }
         let minutes = Int(date.timeIntervalSince(now) / 60) + 1
         switch minutes {
         case ..<60: return "\(minutes)m"
         case ..<(24 * 60): return "\(minutes / 60)h \(minutes % 60)m"
-        default: return "\(minutes / (24 * 60))d \(minutes % (24 * 60) / 60)h"
+        default: return date.formatted(.dateTime.weekday(.abbreviated))
         }
     }
 

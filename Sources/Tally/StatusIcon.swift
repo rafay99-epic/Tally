@@ -8,13 +8,17 @@ enum StatusIcon {
     private static let line: CGFloat = 2
 
     static func image(for summary: MenuBarSummary) -> NSImage? {
-        guard let fraction = summary.fraction else {
-            let name = summary.text == "!" ? "exclamationmark.triangle" : "gauge.with.dots.needle.33percent"
-            let image = NSImage(systemSymbolName: name, accessibilityDescription: nil)
-            image?.isTemplate = true
-            return image
+        switch summary {
+        case .idle: symbol("gauge.with.dots.needle.33percent")
+        case .revoked: symbol("exclamationmark.triangle")
+        case .fiveHour(let window): ring(window.fraction)
         }
-        return ring(fraction)
+    }
+
+    private static func symbol(_ name: String) -> NSImage? {
+        let image = NSImage(systemSymbolName: name, accessibilityDescription: nil)
+        image?.isTemplate = true
+        return image
     }
 
     /// A faint full circle with the used share drawn solid, clockwise from 12 o'clock.

@@ -121,8 +121,48 @@ import TallyModels
         h.api.setUsage("user_bbbbbbbbbbbb", .failure(.revoked))
         await h.usage.refresh()
 
-        #expect(h.usage.menuBarSummary == MenuBarSummary(fraction: 0.25, text: "25%"))
+        #expect(h.usage.menuBarSummary == .fiveHour(UsageWindow(used: 1, cap: 4, resetsAt: nil)))
         h.accounts.focusedID = b.id
-        #expect(h.usage.menuBarSummary == MenuBarSummary(fraction: nil, text: "!"))
+        #expect(h.usage.menuBarSummary == .revoked)
+    }
+
+    @Test func `a refused Keychain read is retried, not treated as revoked`() async throws {
+        let h = Harness()
+        let a = try h.add("user_aaaaaaaaaaaa")
+        h.api.setUsage("user_aaaaaaaaaaaa", .success(reading()))
+        await h.usage.refresh()
+
+        h.keys.deny()
+        await h.usage.refresh()
+        await h.usage.refresh()
+
+        #expect(h.usage.statuses[a.id] == .stale(reading(), .keychain))
+        #expect(h.api.usageCalls.count == 1)
+    }
+
+    @Test func `re-check skips disabled accounts and leaves the panel's refresh timer alone`() async throws {
+        let h = Harness()
+        let a = try h.add("user_aaaaaaaaaaaa", label: "A")
+        let b = try h.add("user_bbbbbbbbbbbb", label: "B")
+        h.api.setUsage("user_aaaaaaaaaaaa", .success(reading()))
+        h.api.setUsage("user_bbbbbbbbbbbb", .success(reading()))
+        h.accounts.setEnabled(b.id, false)
+
+        await h.usage.recheck(b.id)
+        await h.usage.recheck(a.id)
+
+        #expect(h.api.usageCalls == ["user_aaaaaaaaaaaa"])
+        #expect(h.usage.lastRefresh == nil)
+    }
+
+    @Test func `enabling an account reads it straight away`() async throws {
+        let h = Harness()
+        let a = try h.add("user_aaaaaaaaaaaa")
+        h.accounts.setEnabled(a.id, false)
+        h.api.setUsage("user_aaaaaaaaaaaa", .success(reading()))
+
+        await h.usage.setEnabled(a.id, true)
+
+        #expect(h.usage.statuses[a.id] == .ready(reading()))
     }
 }

@@ -16,13 +16,12 @@ private func subscription(_ json: String) throws -> Subscription? {
 @Suite struct `Credits decoding` {
     @Test func `reads monthly credits and top-level window limits`() throws {
         let result = try usage("""
-        {"credits":{"monthlyCredits":8,"monthlyCreditsGranted":20,"purchasedCredits":2.5},
+        {"credits":{"monthlyCredits":8,"monthlyCreditsGranted":20},
          "windowLimits":{"fiveHour":{"used":1,"cap":4,"resetAt":"2026-11-29T03:00:00.000Z"},
                          "weekly":{"used":30,"cap":60,"resetAt":1800003600000}}}
         """)
         #expect(result.monthlyRemaining == 8)
         #expect(result.monthlyGranted == 20)
-        #expect(result.purchased == 2.5)
         #expect(result.fiveHour == UsageWindow(used: 1, cap: 4, resetsAt: Date(timeIntervalSince1970: 1_795_921_200)))
         #expect(result.weekly?.fraction == 0.5)
         #expect(result.weekly?.resetsAt == Date(timeIntervalSince1970: 1_800_003_600))
@@ -77,7 +76,6 @@ private func subscription(_ json: String) throws -> Subscription? {
          "currentPeriodEnd":"2026-06-06T07:28:50.000Z","cancelAtPeriodEnd":false}}
         """)
         #expect(result?.planID == "individual-go")
-        #expect(result?.status == "active")
         #expect(result?.plan.name == "Go")
         #expect(result?.periodEnd == Date(timeIntervalSince1970: 1_780_730_930))
     }
@@ -89,6 +87,7 @@ private func subscription(_ json: String) throws -> Subscription? {
     @Test func `a failure envelope is unreadable, not free`() {
         #expect(throws: FetchError.unreadable) { try subscription(#"{"success":false}"#) }
         #expect(throws: FetchError.unreadable) { try subscription(#"{"success":true,"data":{"status":"active"}}"#) }
+        #expect(throws: FetchError.unreadable) { try subscription("<html>") }
     }
 
     @Test func `an unknown plan keeps its id as the name`() throws {

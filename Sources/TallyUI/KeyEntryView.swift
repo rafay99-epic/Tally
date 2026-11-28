@@ -10,9 +10,15 @@ struct KeyEntryView: View {
         VStack(alignment: .leading, spacing: 10) {
             Text(flow.mode == .add ? "Paste a Command Code API key" : "Paste the new key")
                 .font(.headline)
-            SecureField("user_…", text: $flow.key)
-                .textFieldStyle(.roundedBorder)
-                .onSubmit(submit)
+            HStack {
+                SecureField("user_…", text: $flow.key)
+                    .textFieldStyle(.roundedBorder)
+                    .onSubmit(submit)
+                PasteButton(payloadType: String.self) { strings in
+                    if let pasted = strings.first { flow.key = pasted }
+                }
+                .labelStyle(.iconOnly)
+            }
             if flow.mode == .add {
                 TextField("Label (optional, defaults to the plan name)", text: $flow.label)
                     .textFieldStyle(.roundedBorder)

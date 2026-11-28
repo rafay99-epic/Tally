@@ -24,7 +24,7 @@ import TallyModels
         let a = try h.add("user_aaaaaaaaaaaa", label: "A")
         let b = try h.add("user_bbbbbbbbbbbb", label: "B")
         h.accounts.remove(a.id)
-        #expect(h.keys.key(for: a.id) == nil)
+        #expect(h.keys.stored(a.id) == nil)
         #expect(h.keys.count == 1)
         #expect(h.accounts.focused == b)
     }
@@ -58,7 +58,7 @@ import TallyModels
 
         guard case .saved(let account) = flow.phase else { Issue.record("not saved: \(flow.phase)"); return }
         #expect(account.label == "GOAT")
-        #expect(h.keys.key(for: account.id) == "user_aaaaaaaaaaaa")
+        #expect(h.keys.stored(account.id) == "user_aaaaaaaaaaaa")
         #expect(h.usage.statuses[account.id] == .ready(reading()))
         #expect(flow.key.isEmpty)
     }
@@ -89,7 +89,7 @@ import TallyModels
 
         #expect(flow.phase == .saved(h.accounts.accounts[0]))
         #expect(h.accounts.accounts.map(\.label) == ["Work"])
-        #expect(h.keys.key(for: a.id) == "user_cccccccccccc")
+        #expect(h.keys.stored(a.id) == "user_cccccccccccc")
         #expect(h.usage.statuses[a.id] == .ready(reading()))
     }
 }

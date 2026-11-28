@@ -21,6 +21,7 @@ public struct AccountsView: View {
                     AccountRow(
                         account: account,
                         status: usage.statuses[account.id],
+                        plan: usage.plans[account.id]?.plan,
                         isFocused: accounts.focused?.id == account.id,
                         replaceKey: { sheet = .replace(account.id) },
                         remove: { removing = account }
@@ -75,6 +76,7 @@ private struct AccountRow: View {
     @Environment(UsageStore.self) private var usage
     let account: Account
     let status: AccountStatus?
+    let plan: Plan?
     let isFocused: Bool
     let replaceKey: () -> Void
     let remove: () -> Void
@@ -83,6 +85,10 @@ private struct AccountRow: View {
 
     var body: some View {
         HStack(spacing: 10) {
+            Image(systemName: "line.3.horizontal")
+                .foregroundStyle(.tertiary)
+                .help("Drag to reorder")
+
             Button { accounts.focusedID = account.id } label: {
                 Image(systemName: isFocused ? "checkmark.circle.fill" : "circle")
                     .foregroundStyle(isFocused ? Color.accentColor : .secondary)
@@ -98,16 +104,18 @@ private struct AccountRow: View {
                     .focused($editing)
                     .onSubmit(commit)
                     .onChange(of: editing) { if !editing { commit() } }
-                Text("\(account.keyHint) · \(statusText)")
-                    .font(.caption)
-                    .foregroundStyle(status?.error == .revoked ? Style.bad : .secondary)
+                HStack(spacing: 5) {
+                    Circle().fill(statusColor).frame(width: 6, height: 6)
+                    Text(([statusText, plan?.name, account.keyHint] as [String?]).compactMap { $0 }.joined(separator: " · "))
+                }
+                .font(.caption)
+                .foregroundStyle(.secondary)
             }
 
             Spacer()
 
             Toggle("", isOn: Binding(get: { account.isEnabled }, set: { enabled in
-                accounts.setEnabled(account.id, enabled)
-                if enabled { Task { await usage.recheck(account.id) } }
+                Task { await usage.setEnabled(account.id, enabled) }
             }))
             .toggleStyle(.switch)
             .controlSize(.small)
@@ -116,6 +124,7 @@ private struct AccountRow: View {
             Menu {
                 Button("Replace key…", action: replaceKey)
                 Button("Re-check") { Task { await usage.recheck(account.id) } }
+                    .disabled(!account.isEnabled)
                 Divider()
                 Button("Remove…", role: .destructive, action: remove)
             } label: {
@@ -133,6 +142,16 @@ private struct AccountRow: View {
         guard account.isEnabled else { return "Disabled" }
         guard let status else { return "Not checked" }
         return status.error?.message ?? "OK"
+    }
+
+    /// Shape and text carry the state too; the dot is a glance aid, not the only signal.
+    private var statusColor: Color {
+        guard account.isEnabled, let status else { return .secondary }
+        switch status.error {
+        case nil: return .green
+        case .revoked?: return Style.bad
+        default: return Style.warn
+        }
     }
 
     private func commit() {
