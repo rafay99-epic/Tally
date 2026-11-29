@@ -14,7 +14,7 @@ import { CmdHome } from "./cmd/CmdHome.ts";
 import { EngineContext, type EngineContextShape } from "./context.ts";
 import { Engine } from "./engine/Engine.ts";
 import { SnapshotHub } from "./engine/SnapshotHub.ts";
-import { acquireLock, pickPort, readEngineFile, removeEngineFile, writeEngineFile } from "./lifecycle/instance.ts";
+import { acquireLock, isAlive, pickPort, readEngineFile, removeEngineFile, writeEngineFile } from "./lifecycle/instance.ts";
 import { Log, shortId } from "./logs/Log.ts";
 import { DatabaseTooNew, openDatabase } from "./persistence/sqlite.ts";
 import { Store } from "./persistence/Store.ts";
@@ -84,7 +84,8 @@ export const serve = async (options: ServeOptions): Promise<number> => {
     // The winner writes engine.json only once it's listening; give it time rather than leave a
     // child's parent waiting for a line that never comes.
     let running = readEngineFile(paths.engineFile);
-    for (let waited = 0; running === null && options.mode === "child" && waited < 15_000; waited += 200) {
+    // If the winner died before writing it, stop waiting: the parent will retry and take the stale lock.
+    for (let waited = 0; running === null && options.mode === "child" && waited < 15_000 && isAlive(lock.owner); waited += 200) {
       await Bun.sleep(200);
       running = readEngineFile(paths.engineFile);
     }
