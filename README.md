@@ -8,8 +8,16 @@ Command Code usage in the macOS menu bar, for as many accounts as you have keys 
   to the cap, spend for the period and today, the account with the most room, and spend per model.
 - **Settings:** paste keys, rename, turn on or off, drag to reorder, replace, remove. Keys live in
   the Keychain. Tally shows in the Dock while a window is open.
+- **Updates:** checks this repo's releases at launch and every 6 hours, offers the new version in
+  the panel and Settings, and restarts into it. It installs only builds signed with the Syntax Labs
+  Developer ID.
 
 macOS 15+, Apple Silicon. No dependencies.
+
+## Install
+
+Download `Tally.dmg` from the [latest release](https://github.com/rafay99-epic/Tally/releases/latest),
+open it and drag Tally to Applications. Later versions install from inside the app.
 
 ## Build
 
@@ -32,7 +40,9 @@ certificate (or with `CODESIGN_IDENTITY=-`) the build is ad-hoc and macOS asks a
 
 `.github/workflows/ci.yml` runs `swift test` on every push and pull request. Pull requests also
 build an ad-hoc DMG as an artifact. Each push to `main` builds, signs, notarizes and publishes a
-GitHub Release named `v0.<commit count>` with `Tally.dmg`.
+GitHub Release named `v0.<commit count>` with `Tally.dmg`, which the in-app updater picks up.
+`main` takes changes only through squash-merged pull requests with `Test` and `ReviewPilot`
+passing, so the commit count goes up by one per merge.
 
 Signing material comes from Envpilot (Syntax Labs org, project `vitals`, production), where every
 Syntax Labs Mac app shares it: `signing/developer-id.p12` and `MACOS_SIGN_CERT_PASSWORD` for the
@@ -45,9 +55,9 @@ is built ad-hoc and not notarized.
 
 | Target | Holds | Depends on |
 | --- | --- | --- |
-| `TallyModels` | Value types: `Account`, `Usage`, `UsageWindow`, `Subscription`, `Plan`, `FetchError` | Foundation |
-| `TallyServices` | `CommandCodeAPI`, `Keychain`, `PreferencesStore`, `CLILogin` (read-only), `KeyHint` | Models |
-| `TallyState` | `AccountStore`, `UsageStore` (refresh policy, pace, spend), `ModelUsageStore`, `KeyFlow` (paste, validate, save), `LoginItem` | Models, Services |
+| `TallyModels` | Value types: `Account`, `Usage`, `UsageWindow`, `Subscription`, `Plan`, `FetchError`, `Release` | Foundation |
+| `TallyServices` | `CommandCodeAPI`, `Keychain`, `PreferencesStore`, `CLILogin` (read-only), `KeyHint`, `GitHubUpdates` | Models |
+| `TallyState` | `AccountStore`, `UsageStore` (refresh policy, pace, spend), `ModelUsageStore`, `KeyFlow` (paste, validate, save), `LoginItem`, `Updater` | Models, Services |
 | `TallyUI` | SwiftUI views: `UsagePanel`, `AccountUsageCard`, `ModelsSection`, `OnboardingView`, `SettingsView` | Models, State |
 | `Tally` | App: entry point, status item, popover, windows; builds the live services | all of the above |
 

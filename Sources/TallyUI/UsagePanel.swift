@@ -9,6 +9,7 @@ public struct UsagePanel: View {
     @Environment(AccountStore.self) private var accounts
     @Environment(UsageStore.self) private var usage
     @Environment(ModelUsageStore.self) private var models
+    @Environment(Updater.self) private var updater
     private let openAccounts: () -> Void
     private let quit: () -> Void
 
@@ -41,6 +42,7 @@ public struct UsagePanel: View {
                     }
                 }
                 ModelsSection(models: models, now: context.date)
+                updateRow
                 Divider().opacity(0.5)
                 actions
             }
@@ -124,6 +126,52 @@ public struct UsagePanel: View {
         .frame(maxWidth: .infinity)
         .padding(.vertical, 14)
         .insetCard(fill: 0.4, border: 0.4, cornerRadius: 10)
+    }
+
+    // MARK: Update
+
+    /// One line while a new release is available or installing; nothing otherwise.
+    @ViewBuilder private var updateRow: some View {
+        switch updater.status {
+        case .available(let release):
+            HStack(spacing: 8) {
+                Image(systemName: "arrow.down.circle.fill").foregroundStyle(.green)
+                Text("Tally \(release.version) is available").font(.system(size: 12, weight: .medium))
+                Spacer()
+                Button("Install") { Task { await updater.install() } }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
+            }
+            .padding(10)
+            .insetCard(fill: 0.4, border: 0.4, cornerRadius: 10)
+        case .installFailed(let release, let message):
+            HStack(spacing: 8) {
+                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                Text(message)
+                    .font(.system(size: 12))
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer()
+                Button("Try Again") { Task { await updater.install() } }
+                    .controlSize(.small)
+                    .accessibilityLabel("Try installing Tally \(release.version) again")
+            }
+            .padding(10)
+            .insetCard(fill: 0.4, border: 0.4, cornerRadius: 10)
+        case .installing(let release), .restartNeeded(let release):
+            HStack(spacing: 8) {
+                Image(systemName: "arrow.down.circle").foregroundStyle(.secondary)
+                Text(updater.status == .installing(release)
+                     ? "Installing \(release.version). Tally will restart in a moment."
+                     : "Tally \(release.version) is installed. Quit and open Tally to finish.")
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+                Spacer()
+            }
+            .padding(10)
+            .insetCard(fill: 0.4, border: 0.4, cornerRadius: 10)
+        default:
+            EmptyView()
+        }
     }
 
     // MARK: Actions

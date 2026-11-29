@@ -9,6 +9,7 @@ public struct SettingsView: View {
     @Environment(AccountStore.self) private var accounts
     @Environment(UsageStore.self) private var usage
     @Environment(LoginItem.self) private var loginItem
+    @Environment(Updater.self) private var updater
     @State private var sheet: KeyFlow.Mode?
     @State private var removing: Account?
     private let appIcon: Image
@@ -26,6 +27,7 @@ public struct SettingsView: View {
             VStack(alignment: .leading, spacing: 16) {
                 accountsCard
                 generalCard
+                updatesCard
                 aboutCard
             }
             .padding(24)
@@ -146,6 +148,55 @@ public struct SettingsView: View {
         }
     }
 
+    // MARK: Updates
+
+    private var updatesCard: some View {
+        @Bindable var updater = updater
+        return Card(title: "Updates", symbol: "arrow.down.circle", tint: .green) {
+            VStack(alignment: .leading, spacing: 12) {
+                if updater.isEnabled {
+                    row("Check automatically", caption: "Looks for a new release when Tally opens and every 6 hours.") {
+                        Toggle("Check automatically", isOn: $updater.checksAutomatically)
+                            .labelsHidden()
+                            .toggleStyle(.switch)
+                            .controlSize(.small)
+                    }
+                    Divider().opacity(0.5)
+                    row("Tally \(updater.currentVersion)", caption: updateCaption) {
+                        if let release = updater.available {
+                            Button("Install \(release.version)") { Task { await updater.install() } }
+                                .buttonStyle(.borderedProminent)
+                                .controlSize(.small)
+                        } else {
+                            Button("Check Now") { Task { await updater.check() } }
+                                .controlSize(.small)
+                                .disabled(updater.isBusy)
+                        }
+                    }
+                } else {
+                    Text(AppInfo.isDev ? "Dev builds don't update. Run ./dev.sh to build a newer one."
+                         : "Only release builds update. Build with ./build.sh or install a release.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+
+    private var updateCaption: String {
+        switch updater.status {
+        case .idle: "Updates come from Tally's GitHub releases, signed by Syntax Labs."
+        case .checking: "Checking for updates…"
+        case .upToDate:
+            "You're up to date" + (updater.lastChecked.map { ". Checked \($0.formatted(date: .omitted, time: .shortened))." } ?? ".")
+        case .available(let release): "Tally \(release.version) is available. Tally restarts to finish installing."
+        case .installFailed(_, let message): message
+        case .installing(let release): "Installing \(release.version). Tally will restart in a moment."
+        case .restartNeeded(let release): "Tally \(release.version) is installed. Quit Tally and open it again to finish."
+        case .failed(let message): message
+        }
+    }
+
     private func row(_ label: String, caption: String, @ViewBuilder control: () -> some View) -> some View {
         HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
@@ -167,13 +218,15 @@ public struct SettingsView: View {
 
     private var aboutCard: some View {
         HStack(spacing: 10) {
-            Text(versionLine)
-                .font(.caption.weight(.medium))
-                .monospacedDigit()
-                .textSelection(.enabled)
-            Text("Reads usage with your API keys. Keys stay in your Keychain.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(versionLine)
+                    .font(.caption.weight(.medium))
+                    .monospacedDigit()
+                    .textSelection(.enabled)
+                Text("Reads usage with your API keys. Keys stay in your Keychain.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
             Spacer()
             Link("Command Code Studio", destination: URL(string: "https://commandcode.ai/studio")!)
                 .font(.caption)

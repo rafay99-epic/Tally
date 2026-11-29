@@ -14,6 +14,7 @@ public struct PreferencesStore: @unchecked Sendable {
         static let accounts = "accounts.v1"
         static let focusedAccount = "focusedAccount"
         static let refreshMinutes = "refreshMinutes"
+        static let checkForUpdates = "checkForUpdates"
     }
 
     public var accounts: [Account] {
@@ -33,5 +34,11 @@ public struct PreferencesStore: @unchecked Sendable {
     public var refreshMinutes: Int {
         get { defaults.integer(forKey: Key.refreshMinutes) }
         nonmutating set { defaults.set(newValue, forKey: Key.refreshMinutes) }
+    }
+
+    /// Whether Tally looks for new releases on its own. On until turned off.
+    public var checkForUpdates: Bool {
+        get { defaults.object(forKey: Key.checkForUpdates) as? Bool ?? true }
+        nonmutating set { defaults.set(newValue, forKey: Key.checkForUpdates) }
     }
 }

@@ -13,14 +13,16 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
     private let accounts: AccountStore
     private let usage: UsageStore
     private let models: ModelUsageStore
+    private let updater: Updater
     private let windows: WindowController
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     private lazy var popover = makePopover()
 
-    init(accounts: AccountStore, usage: UsageStore, models: ModelUsageStore, windows: WindowController) {
+    init(accounts: AccountStore, usage: UsageStore, models: ModelUsageStore, updater: Updater, windows: WindowController) {
         self.accounts = accounts
         self.usage = usage
         self.models = models
+        self.updater = updater
         self.windows = windows
         super.init()
         guard let button = item.button else { return }
@@ -104,6 +106,7 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
         .environment(accounts)
         .environment(usage)
         .environment(models)
+        .environment(updater)
         let host = NSHostingController(rootView: panel)
         host.sizingOptions = .preferredContentSize
         let popover = NSPopover()
@@ -125,6 +128,9 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
             menu.addItem(entry)
         }
         if !accounts.enabled.isEmpty { menu.addItem(.separator()) }
+        if let release = updater.available {
+            menu.addItem(action("Install Tally \(release.version)", #selector(installUpdate), key: ""))
+        }
         menu.addItem(action("Check Usage Now", #selector(refresh), key: "r"))
         menu.addItem(action(accounts.accounts.isEmpty ? "Add Account…" : "Settings…", #selector(openAccounts), key: ","))
         menu.addItem(.separator())
@@ -147,6 +153,10 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
 
     @objc private func refresh() {
         Task { await usage.refresh() }
+    }
+
+    @objc private func installUpdate() {
+        Task { await updater.install() }
     }
 
     @objc private func openAccounts() {

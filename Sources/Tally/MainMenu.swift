@@ -7,13 +7,17 @@ import TallyUI
 /// No Minimize: Tally's windows have no minimize button.
 @MainActor
 enum MainMenu {
-    /// `target` answers the Tally-specific items: `showAbout:`, `showSettings:` and `checkNow:`.
+    /// `target` answers the Tally-specific items: `showAbout:`, `checkForUpdates:`,
+    /// `showSettings:` and `checkNow:`.
     static func make(target: AnyObject) -> NSMenu {
         let name = AppInfo.name
         let menu = NSMenu()
 
         let app = submenu(of: menu, name)
         app.addItem(item("About \(name)", #selector(AppDelegate.showAbout(_:)), target: target))
+        if AppInfo.receivesUpdates {
+            app.addItem(item("Check for Updates…", #selector(AppDelegate.checkForUpdates(_:)), target: target))
+        }
         app.addItem(.separator())
         app.addItem(item("Settings…", #selector(AppDelegate.showSettings(_:)), ",", target: target))
         app.addItem(item("Check Usage Now", #selector(AppDelegate.checkNow(_:)), "r", target: target))
