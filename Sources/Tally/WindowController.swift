@@ -49,9 +49,6 @@ final class WindowController: NSObject, NSWindowDelegate {
         present(settings)
     }
 
-    /// Whether onboarding or Settings is on screen.
-    var hasOpenWindow: Bool { [onboarding, settings].contains { $0?.isVisible == true } }
-
     private var appIcon: Image { Image(nsImage: NSApp.applicationIconImage) }
 
     /// Vitals-style window: content runs under a transparent title bar, so the view's own header
@@ -79,9 +76,19 @@ final class WindowController: NSObject, NSWindowDelegate {
         window?.makeKeyAndOrderFront(nil)
     }
 
+    /// The last window closing takes Tally out of the Dock and hands focus back to the app the
+    /// user came from, so keystrokes don't land in a menu bar app with nothing on screen.
     func windowWillClose(_ notification: Notification) {
-        let closing = notification.object as? NSWindow
-        let stillOpen = [onboarding, settings].contains { $0 !== closing && $0?.isVisible == true }
-        if !stillOpen { NSApp.setActivationPolicy(.accessory) }
+        guard !NSApp.hasTitledWindow(except: notification.object as? NSWindow) else { return }
+        NSApp.setActivationPolicy(.accessory)
+        NSApp.hide(nil)
+    }
+}
+
+extension NSApplication {
+    /// Whether a titled window (Settings, onboarding, About) other than `closing` is on screen.
+    /// The status item and the usage panel are untitled, so they never count.
+    func hasTitledWindow(except closing: NSWindow? = nil) -> Bool {
+        windows.contains { $0 !== closing && $0.isVisible && $0.styleMask.contains(.titled) }
     }
 }

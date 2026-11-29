@@ -93,7 +93,7 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
     /// Opening the panel activated Tally. With no window of its own open, hand focus back to
     /// the app that had it, or keystrokes would go nowhere until the next click.
     func popoverDidClose(_ notification: Notification) {
-        if !windows.hasOpenWindow { NSApp.hide(nil) }
+        if !NSApp.hasTitledWindow() { NSApp.hide(nil) }
     }
 
     private func makePopover() -> NSPopover {
