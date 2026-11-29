@@ -160,7 +160,10 @@ public actor EngineHost {
             throw EngineHostError.startFailed("unexpected engine output: \(line.prefix(200))")
         }
         if ready.t == "busy" {
-            // Another engine won the lock between our check and the spawn: use it.
+            // Another engine won the lock between our check and the spawn: use it. Our child is
+            // about to exit; forget it so its exit doesn't clear the endpoint we attach to.
+            self.process = nil
+            self.stdin = nil
             guard let running = Self.readEngineFile(engineFile) else { throw EngineHostError.startFailed("engine busy without engine.json") }
             log.info("host", "engine busy, attaching", ["port": running.port])
             return Endpoint(port: running.port, token: running.token, version: running.version, owned: false)
