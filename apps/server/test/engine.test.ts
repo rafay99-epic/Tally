@@ -196,7 +196,8 @@ describe("cmd logs", () => {
     expect(s.models.today[1]?.turns).toBe(2);
   });
 
-  test("the snapshot says when the logs folder is missing or refuses Tally", () => {
+  // Windows ignores chmod, so a folder can't be made to refuse Tally there.
+  test.skipIf(process.platform === "win32")("the snapshot says when the logs folder is missing or refuses Tally", () => {
     const t = makeEngine();
     const projects = join(t.cmdRoot, "projects");
     expect(t.engine.snapshot().cmdLogs).toEqual({ state: "ok", path: projects });
@@ -212,7 +213,8 @@ describe("cmd logs", () => {
   });
 });
 
-describe("command line tool", () => {
+// Installing the command links into a bin folder, which is POSIX only for now.
+describe.skipIf(process.platform === "win32")("command line tool", () => {
   test("links the binary, replaces an old link, refuses a real file, and finds it after", () => {
     const home = tempDir();
     const bin = join(home, "app", "tally");
