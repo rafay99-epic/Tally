@@ -56,6 +56,10 @@ final class WindowController: NSObject {
         present(settings)
     }
 
+    /// The History window, scoped to one account or all of them (nil). Stub until the History
+    /// window lands.
+    func showHistory(account: UUID? = nil) {}
+
     private var appIcon: Image { Image(nsImage: NSApp.applicationIconImage) }
 
     /// Vitals-style window: content runs under a transparent title bar, so the view's own header
