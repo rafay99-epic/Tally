@@ -106,9 +106,18 @@ public final class UsageStore {
         account(id)?.studioUrl.flatMap(URL.init(string:))
     }
 
+    /// The focused account's 5 hour reading, for the panel header.
     public var menuBarSummary: MenuBarSummary {
+        guard let snapshot = engine.snapshot, let id = snapshot.focused,
+              let focused = snapshot.accounts.first(where: { $0.id == id }) else { return .idle }
+        if case .failed(let problem) = focused.state, problem.kind == "revoked" { return .revoked }
+        return focused.fiveHour.map { .fiveHour(UsageWindow($0)) } ?? .idle
+    }
+
+    /// The status item's label for the chosen style.
+    public var menuBarLabel: MenuBarLabel {
         switch engine.snapshot?.menuBar {
-        case .window(_, let window)?: .fiveHour(UsageWindow(window))
+        case .window(_, let window, let metric, let showText)?: .window(UsageWindow(window), weekly: metric == "weekly", showText: showText)
         case .revoked?: .revoked
         case .idle?, nil: .idle
         }

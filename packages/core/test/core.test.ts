@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { defaultLabel, estimatePace, keyHint, monthlyWindow, planView, projectName, roomiest, spark, summarize, type Sample, type Turn } from "../src/index.ts";
+import { defaultLabel, estimatePace, keyHint, menuBar, monthlyRunsOutAt, monthlyWindow, planFit, planView, projectName, rollUp, roomiest, spark, summarize, toCsv, type Sample, type Turn } from "../src/index.ts";
 
 const sample = (minutes: number, used: number, resetsAt: number | null = null, cap = 100): Sample => ({ at: minutes * 60_000, used, cap, resetsAt });
 
@@ -83,5 +83,48 @@ describe("usage rows", () => {
     const points = spark(many, 20);
     expect(points).toHaveLength(20);
     expect(points.every((p) => p === 1)).toBe(true);
+  });
+});
+
+describe("features", () => {
+  const w = (fraction: number) => ({ used: fraction * 4, cap: 4, percent: Math.round(fraction * 100), fraction, resetsAt: null });
+  const acct = (id: string, five: number, weekly = 0.5, revoked = false) => ({ id: id as never, revoked, fiveHour: w(five), weekly: w(weekly) });
+
+  test("label styles pick the metric and account", () => {
+    const a = acct("a", 0.2, 0.7);
+    const b = acct("b", 0.9);
+    expect(menuBar("focused", a, [a, b])).toMatchObject({ _tag: "Window", account: "a", metric: "fiveHour", showText: true });
+    expect(menuBar("ring", a, [a, b])).toMatchObject({ account: "a", showText: false });
+    expect(menuBar("highest", a, [a, b])).toMatchObject({ account: "b" });
+    expect(menuBar("weekly", a, [a, b])).toMatchObject({ metric: "weekly", window: { percent: 70 } });
+    expect(menuBar("focused", acct("c", 0.1, 0.1, true), [])).toEqual({ _tag: "Revoked", account: "c" as never });
+    expect(menuBar("focused", null, [])).toEqual({ _tag: "Idle" });
+  });
+
+  test("rollups keep the latest spend, the peaks, and count cap hits on the way up", () => {
+    const r1 = rollUp(null, { day: "2026-12-01", fiveHour: 0.5, weekly: 0.2, todayCost: 1, todayRequests: 3 }, null);
+    const r2 = rollUp(r1, { day: "2026-12-01", fiveHour: 1, weekly: 0.3, todayCost: 2, todayRequests: 5 }, 0.5);
+    const r3 = rollUp(r2, { day: "2026-12-01", fiveHour: 1, weekly: 0.3, todayCost: null, todayRequests: null }, 1);
+    expect(r3).toEqual({ day: "2026-12-01", cost: 2, requests: 5, peakFive: 1, peakWeek: 0.3, capHits: 1 });
+  });
+
+  test("plan fit needs a week, then calls tight, roomy with a cheaper plan, or fits", () => {
+    const day = (i: number, peakWeek: number, capHits = 0) => ({ day: `2026-12-${String(i).padStart(2, "0")}`, peakWeek, capHits });
+    const goat = planView("individual-goat", null);
+    expect(planFit([day(1, 0.1)], goat)).toBeNull();
+    expect(planFit(Array.from({ length: 7 }, (_, i) => day(i + 1, 0.9, i > 3 ? 1 : 0)), goat)).toEqual({ _tag: "Tight", capHits: 3 });
+    expect(planFit(Array.from({ length: 7 }, (_, i) => day(i + 1, 0.3)), goat)).toEqual({ _tag: "Roomy", peakWeekly: 0.3, cheaper: "Pro" });
+    expect(planFit(Array.from({ length: 7 }, (_, i) => day(i + 1, 0.6)), goat)).toEqual({ _tag: "Fits", peakWeekly: 0.6 });
+  });
+
+  test("monthly credits last as long as the recent daily average allows", () => {
+    const days = [1, 2, 3].map((i) => ({ day: `2026-12-0${i}`, cost: 2 }));
+    expect(monthlyRunsOutAt(10, days, 0)).toBe(5 * 86_400_000);
+    expect(monthlyRunsOutAt(10, days.slice(0, 2), 0)).toBeNull();
+    expect(monthlyRunsOutAt(0, days, 0)).toBeNull();
+  });
+
+  test("CSV quotes what needs it and defuses spreadsheet formulas", () => {
+    expect(toCsv(["a", "b"], [["=1+1", 'say "hi", ok']])).toBe(`a,b\n'=1+1,"say ""hi"", ok"\n`);
   });
 });

@@ -7,15 +7,21 @@ import { spawn } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, statSync, watch, writeSync } from "node:fs";
 import { join } from "node:path";
 
-import type { AccountView, DoctorReport, EngineFile, Snapshot } from "@tally/contracts";
+import { SettingsPatch, type AccountView, type DoctorReport, type EngineFile, type Snapshot } from "@tally/contracts";
 import { connect, findEngine, type TallyClient } from "@tally/client-runtime";
 import { dataDir, logsDir, type Channel } from "@tally/shared";
 import * as Effect from "effect/Effect";
 import * as Redacted from "effect/Redacted";
+import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 
 declare const TALLY_VERSION: string | undefined;
 const VERSION = typeof TALLY_VERSION === "string" ? TALLY_VERSION : (process.env["TALLY_VERSION"] ?? "0.0.0-dev");
+
+const decodePatch = Schema.decodeUnknownSync(SettingsPatch);
+const CONFIG_HELP =
+  "Keys: refreshMinutes 2|5|15, logLevel info|debug, labelStyle focused|ring|highest|weekly, " +
+  "hotkey off|optionCommandT|controlOptionT|shiftCommandT, alertAt off|50|75|80|90|95, alertRevoked true|false";
 
 // MARK: Arguments
 
@@ -306,7 +312,9 @@ const HELP = `tally ${VERSION}: Command Code usage, from the Tally engine
   tally accounts rm|rename|enable|disable|focus <name> [new name]
   tally accounts copy-key <name>     print the key (for cmd)
   tally refresh [<name>]             read now (one account: re-check)
-  tally config [get|set] [key] [value]   refreshMinutes 2|5|15, logLevel info|debug
+  tally history [<name>] [--days 30] [--json]   daily spend, peaks and cap hits, with a plan fit hint
+  tally export [--days 30] [--turns|--summary]  daily CSV, cmd turns CSV, or a plain summary
+  tally config [get|set] [key] [value]   labelStyle, hotkey, alertAt, alertRevoked, refreshMinutes, logLevel
   tally logs [--follow] [--level warn] [--since 2h] [--src poller] [--json] [--lines N]
   tally doctor [--json]              engine, paths, secrets and per-account health
   tally serve [--background]         run the engine without the app
@@ -442,17 +450,57 @@ const main = async (): Promise<void> => {
         Effect.gen(function* () {
           const [sub, key, value] = args.positional;
           if (sub === "set") {
-            if (key === "refreshMinutes" && (value === "2" || value === "5" || value === "15")) {
-              yield* c["settings.update"]({ refreshMinutes: Number(value) as 2 | 5 | 15 });
-            } else if (key === "logLevel" && (value === "info" || value === "debug")) {
-              yield* c["settings.update"]({ logLevel: value });
-            } else return fail("set refreshMinutes 2|5|15 or logLevel info|debug");
+            if (key === undefined || value === undefined || !Object.hasOwn(SettingsPatch.fields, key)) return fail(CONFIG_HELP);
+            const raw = value === "true" ? true : value === "false" ? false : value === "off" || value === "null" ? null : /^\d+$/.test(value) ? Number(value) : value;
+            let patch: typeof SettingsPatch.Type;
+            try {
+              patch = decodePatch({ [key]: key === "hotkey" && raw === null ? "off" : raw });
+            } catch {
+              return fail(`${key} can't be ${value}. ${CONFIG_HELP}`);
+            }
+            yield* c["settings.update"](patch);
           }
           const settings = (yield* firstSnapshot(c)).settings;
           if (sub === "get" && key !== undefined) return out(String(settings[key as keyof typeof settings] ?? fail(`unknown key ${key}`)));
           for (const [k, v] of Object.entries(settings)) out(`${k} ${v}`);
         }),
       );
+
+    case "history":
+      return withClient((c) =>
+        Effect.gen(function* () {
+          const days = Number(flag("days") ?? 30);
+          if (!Number.isInteger(days) || days < 1 || days > 90) return fail("--days takes 1 to 90");
+          const s = yield* firstSnapshot(c);
+          const account = args.positional[0] === undefined ? null : findAccount(s, args.positional[0]);
+          const rows = yield* c["history.days"]({ id: account?.id ?? null, days });
+          if (has("json")) return out(JSON.stringify(rows, null, 2));
+          if (rows.length === 0) return out("No history yet. Tally keeps a daily total from the first refresh on.");
+          const labels = new Map(s.accounts.map((a) => [a.id, a.label]));
+          out(`${"DAY".padEnd(11)}${"ACCOUNT".padEnd(16)}${"COST".padStart(8)}  REQS  PEAK 5H  PEAK WK  CAPS`);
+          for (const r of rows) {
+            out(`${r.day.padEnd(11)}${(labels.get(r.account) ?? r.account).slice(0, 15).padEnd(16)}${money(r.cost).padStart(8)}  ${String(r.requests).padStart(4)}  ${pct(Math.round(r.peakFive * 100)).padStart(7)}  ${pct(Math.round(r.peakWeek * 100)).padStart(7)}  ${String(r.capHits).padStart(4)}`);
+          }
+          for (const a of account === null ? s.accounts.filter((x) => x.enabled) : [account]) {
+            const fit = a.planFit;
+            if (fit === null) continue;
+            out(
+              fit._tag === "Tight"
+                ? `${a.label}: hit the 5 hour cap ${fit.capHits} times in the last 7 days; a bigger plan would help.`
+                : fit._tag === "Roomy"
+                  ? `${a.label}: weekly use never passed ${Math.round(fit.peakWeekly * 100)}%${fit.cheaper ? `; ${fit.cheaper} would likely cover it` : ""}.`
+                  : `${a.label}: the plan fits (weekly peak ${Math.round(fit.peakWeekly * 100)}%).`,
+            );
+          }
+        }),
+      );
+
+    case "export": {
+      const format = has("turns") ? "turns" : has("summary") ? "summary" : "daily";
+      const days = flag("days") === undefined ? null : Number(flag("days"));
+      if (days !== null && (!Number.isInteger(days) || days < 1 || days > 90)) return fail("--days takes 1 to 90");
+      return withClient((c) => c["export"]({ format, days }).pipe(Effect.tap((text) => Effect.sync(() => process.stdout.write(text))))).then(() => undefined);
+    }
 
     case "logs":
       return logs();

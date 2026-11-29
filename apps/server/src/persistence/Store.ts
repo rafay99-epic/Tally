@@ -1,7 +1,8 @@
 import type { Database } from "bun:sqlite";
 
-import type { Problem, Settings, Spend } from "@tally/contracts";
-import type { Sample, Turn } from "@tally/core";
+import { SettingsPatch, type DailyRollup, type Problem, type Settings, type Spend } from "@tally/contracts";
+import type { DayTotals, Sample, Turn } from "@tally/core";
+import * as Schema from "effect/Schema";
 
 import type { Usage } from "../commandcode/decode.ts";
 
@@ -89,7 +90,16 @@ const toReading = (r: RawReading & { monthly_remaining: number }): Reading => ({
 /** Plan sentinel stored for free-tier accounts, so "checked, no subscription" differs from "never checked". */
 export const FREE_PLAN_ID = "__free__";
 
-export const DEFAULT_SETTINGS: Settings = { refreshMinutes: 5, logLevel: "info" };
+export const DEFAULT_SETTINGS: Settings = {
+  refreshMinutes: 5,
+  logLevel: "info",
+  labelStyle: "focused",
+  hotkey: "off",
+  alertAt: null,
+  alertRevoked: false,
+};
+
+const decodeSettings = Schema.decodeUnknownSync(SettingsPatch);
 
 /** Typed queries over `tally.sqlite`. Synchronous: bun:sqlite is fast and the engine is single-threaded. */
 export class Store {
@@ -218,6 +228,16 @@ export class Store {
       .map((r) => ({ at: r.at, used: r.five_used, cap: r.five_cap, resetsAt: r.five_resets }));
   }
 
+  /** Weekly samples since `since`, oldest first, in the same shape as the 5 hour ones. */
+  weeklySamples(id: string, since: number): Array<Sample> {
+    return this.db
+      .query<{ at: number; week_used: number; week_cap: number; week_resets: number | null }, [string, number]>(
+        "SELECT at, week_used, week_cap, week_resets FROM readings WHERE account_id = ? AND at >= ? AND week_cap IS NOT NULL ORDER BY at",
+      )
+      .all(id, since)
+      .map((r) => ({ at: r.at, used: r.week_used, cap: r.week_cap, resetsAt: r.week_resets }));
+  }
+
   /** A v0.5 history sample: 5 hour numbers only, no monthly reading. */
   addSample(id: string, s: Sample): void {
     this.db.run(
@@ -311,11 +331,8 @@ export class Store {
     const raw = this.setting("settings");
     if (raw === null) return DEFAULT_SETTINGS;
     try {
-      const parsed = JSON.parse(raw) as Partial<Settings>;
-      return {
-        refreshMinutes: [2, 5, 15].includes(parsed.refreshMinutes ?? 0) ? (parsed.refreshMinutes as Settings["refreshMinutes"]) : 5,
-        logLevel: parsed.logLevel === "debug" ? "debug" : "info",
-      };
+      // Missing keys (settings saved by an older build) take their defaults.
+      return { ...DEFAULT_SETTINGS, ...decodeSettings(JSON.parse(raw)) };
     } catch {
       return DEFAULT_SETTINGS;
     }
@@ -331,5 +348,54 @@ export class Store {
   prune(now: number): void {
     this.db.run("DELETE FROM readings WHERE at < ?", [now - 2 * 86_400_000]);
     this.db.run("DELETE FROM turns WHERE at < ?", [now - 90 * 86_400_000]);
+    this.db.run("DELETE FROM days WHERE day < ?", [new Date(now - 400 * 86_400_000).toISOString().slice(0, 10)]);
+  }
+
+  // MARK: Days
+
+  day(id: string, day: string): DayTotals | null {
+    const row = this.db
+      .query<{ day: string; cost: number; requests: number; peak_five: number; peak_week: number; cap_hits: number }, [string, string]>(
+        "SELECT day, cost, requests, peak_five, peak_week, cap_hits FROM days WHERE account_id = ? AND day = ?",
+      )
+      .get(id, day);
+    return row === null ? null : { day: row.day, cost: row.cost, requests: row.requests, peakFive: row.peak_five, peakWeek: row.peak_week, capHits: row.cap_hits };
+  }
+
+  saveDay(id: string, d: DayTotals): void {
+    this.db.run(
+      "INSERT OR REPLACE INTO days (account_id, day, cost, requests, peak_five, peak_week, cap_hits) VALUES (?, ?, ?, ?, ?, ?, ?)",
+      [id, d.day, d.cost, d.requests, d.peakFive, d.peakWeek, d.capHits],
+    );
+  }
+
+  /** Rollups from `sinceDay` (`YYYY-MM-DD`) on, oldest first; one account or all. */
+  days(sinceDay: string, id: string | null = null): Array<DailyRollup> {
+    const rows = this.db
+      .query<{ account_id: string; day: string; cost: number; requests: number; peak_five: number; peak_week: number; cap_hits: number }, [string, string | null, string | null]>(
+        "SELECT * FROM days WHERE day >= ? AND (? IS NULL OR account_id = ?) ORDER BY day, account_id",
+      )
+      .all(sinceDay, id, id);
+    return rows.map((r) => ({
+      account: r.account_id as DailyRollup["account"],
+      day: r.day,
+      cost: r.cost,
+      requests: r.requests,
+      peakFive: r.peak_five,
+      peakWeek: r.peak_week,
+      capHits: r.cap_hits,
+    }));
+  }
+
+  // MARK: Alerts
+
+  /** The window an alert last fired for, so it fires once per window. */
+  alertWindow(id: string, kind: string): string | null {
+    return this.db.query<{ window_key: string }, [string, string]>("SELECT window_key FROM alert_state WHERE account_id = ? AND kind = ?").get(id, kind)?.window_key ?? null;
+  }
+
+  setAlertWindow(id: string, kind: string, windowKey: string | null, at: number): void {
+    if (windowKey === null) this.db.run("DELETE FROM alert_state WHERE account_id = ? AND kind = ?", [id, kind]);
+    else this.db.run("INSERT OR REPLACE INTO alert_state (account_id, kind, window_key, fired_at) VALUES (?, ?, ?, ?)", [id, kind, windowKey, at]);
   }
 }

@@ -76,6 +76,32 @@ export const Spend = Schema.Struct({
 });
 export type Spend = typeof Spend.Type;
 
+/**
+ * Whether the plan suits how the account is used, from the last 30 days of daily rollups.
+ * `Roomy` names a cheaper plan when one exists.
+ */
+export const PlanFit = Schema.Union([
+  Schema.TaggedStruct("Tight", { capHits: Schema.Number }),
+  Schema.TaggedStruct("Roomy", { peakWeekly: Schema.Number, cheaper: Schema.NullOr(Schema.String) }),
+  Schema.TaggedStruct("Fits", { peakWeekly: Schema.Number }),
+]);
+export type PlanFit = typeof PlanFit.Type;
+
+/** One account's day: spend and requests as of the last reading that day, and the peaks. */
+export const DailyRollup = Schema.Struct({
+  account: AccountId,
+  /** Local calendar date, `YYYY-MM-DD`. */
+  day: Schema.String,
+  cost: Schema.Number,
+  requests: Schema.Number,
+  /** Highest 5 hour and weekly fractions seen that day, 0...1. */
+  peakFive: Schema.Number,
+  peakWeek: Schema.Number,
+  /** Times the 5 hour window reached its cap that day. */
+  capHits: Schema.Number,
+});
+export type DailyRollup = typeof DailyRollup.Type;
+
 export const AccountView = Schema.Struct({
   id: AccountId,
   label: Schema.String,
@@ -93,6 +119,11 @@ export const AccountView = Schema.Struct({
   /** Last 24 h of 5 hour fractions (0...1), oldest first, at most 96 points. */
   spark: Schema.Array(Schema.Number),
   pace: Schema.NullOr(Pace),
+  /** Where the weekly window is heading, from the last day of readings. */
+  weeklyPace: Schema.NullOr(Pace),
+  /** When monthly credits run out at the last 7 days' average spend; null without enough history. */
+  monthlyRunsOutAt: Schema.NullOr(Millis),
+  planFit: Schema.NullOr(PlanFit),
   studioUrl: Schema.NullOr(Schema.String),
   /** A read for this account is in flight. */
   checking: Schema.Boolean,
@@ -122,25 +153,52 @@ export const Breakdown = Schema.Struct({
 });
 export type Breakdown = typeof Breakdown.Type;
 
+/**
+ * What the menu bar label shows, already chosen per `settings.labelStyle`:
+ * - `focused`: the menu bar account's 5 hour ring and %.
+ * - `ring`: the same ring, no text.
+ * - `highest`: the enabled account with the highest 5 hour use.
+ * - `weekly`: the menu bar account's weekly ring and %.
+ */
+export const LabelStyle = Schema.Literals(["focused", "ring", "highest", "weekly"]);
+export type LabelStyle = typeof LabelStyle.Type;
+
 export const MenuBar = Schema.Union([
   Schema.TaggedStruct("Idle", {}),
   Schema.TaggedStruct("Revoked", { account: AccountId }),
-  Schema.TaggedStruct("Window", { account: AccountId, window: WindowView }),
+  Schema.TaggedStruct("Window", {
+    account: AccountId,
+    window: WindowView,
+    metric: Schema.Literals(["fiveHour", "weekly"]),
+    showText: Schema.Boolean,
+  }),
 ]);
 export type MenuBar = typeof MenuBar.Type;
 
 export const RefreshMinutes = Schema.Literals([2, 5, 15]);
 export const LogLevel = Schema.Literals(["info", "debug"]);
+/** Global shortcut presets for opening the panel. The shell registers it. */
+export const Hotkey = Schema.Literals(["off", "optionCommandT", "controlOptionT", "shiftCommandT"]);
+/** 5 hour use that triggers an alert, in percent; null is off. */
+export const AlertAt = Schema.NullOr(Schema.Literals([50, 75, 80, 90, 95]));
 
 export const Settings = Schema.Struct({
   refreshMinutes: RefreshMinutes,
   logLevel: LogLevel,
+  labelStyle: LabelStyle,
+  hotkey: Hotkey,
+  alertAt: AlertAt,
+  alertRevoked: Schema.Boolean,
 });
 export type Settings = typeof Settings.Type;
 
 export const SettingsPatch = Schema.Struct({
   refreshMinutes: Schema.optionalKey(RefreshMinutes),
   logLevel: Schema.optionalKey(LogLevel),
+  labelStyle: Schema.optionalKey(LabelStyle),
+  hotkey: Schema.optionalKey(Hotkey),
+  alertAt: Schema.optionalKey(AlertAt),
+  alertRevoked: Schema.optionalKey(Schema.Boolean),
 });
 export type SettingsPatch = typeof SettingsPatch.Type;
 
@@ -171,5 +229,13 @@ export type Snapshot = typeof Snapshot.Type;
 export const EngineEvent = Schema.Union([
   Schema.TaggedStruct("RefreshFailed", { account: AccountId, problem: Problem }),
   Schema.TaggedStruct("KeyRevoked", { account: AccountId }),
+  /** Sent only for alerts the settings turn on, once per window. The shell shows a notification. */
+  Schema.TaggedStruct("AlertFired", {
+    account: AccountId,
+    label: Schema.String,
+    kind: Schema.Literals(["threshold", "revoked"]),
+    percent: Schema.NullOr(Schema.Number),
+    resetsAt: Schema.NullOr(Millis),
+  }),
 ]);
 export type EngineEvent = typeof EngineEvent.Type;

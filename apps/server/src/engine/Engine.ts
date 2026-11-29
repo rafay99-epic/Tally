@@ -11,6 +11,7 @@ import {
   type AccountId,
   type AccountState,
   type AccountView,
+  type DailyRollup,
   type DoctorReport,
   type EngineEvent,
   type EngineInfo,
@@ -24,23 +25,31 @@ import {
 } from "@tally/contracts";
 import {
   FREE_PLAN,
+  dailyCsv,
   defaultLabel,
   estimatePace,
   keyHint,
+  localDay,
   menuBar,
+  monthlyRunsOutAt,
   monthlyWindow,
+  planFit,
   planView,
   projectName,
+  rollUp,
   roomiest,
   spanStart,
   spark,
   summarize,
+  summaryText,
+  turnsCsv,
   windowView,
   type Room,
   type Turn,
 } from "@tally/core";
 
 import { FetchFailed, type CommandCode } from "../commandcode/CommandCode.ts";
+import type { SpendTotals, Window } from "../commandcode/decode.ts";
 import { scanLogs, type CmdHome } from "../cmd/CmdHome.ts";
 import type { Log } from "../logs/Log.ts";
 import { FREE_PLAN_ID, type AccountRow, type Reading, type Store } from "../persistence/Store.ts";
@@ -68,6 +77,8 @@ const CONCURRENCY = 4;
 
 /** First 16 hex characters of the SHA-256 of the trimmed key; rejects the same key twice. */
 export const fingerprint = (key: string): string => createHash("sha256").update(key.trim()).digest("hex").slice(0, 16);
+
+const fraction = (w: Window | null): number | null => (w === null || w.cap <= 0 ? null : Math.min(Math.max(w.used / w.cap, 0), 1));
 
 const newAccountId = (): string => crypto.randomUUID().toUpperCase();
 
@@ -300,6 +311,8 @@ export class Engine {
       return;
     }
     const reading: Reading = { ...usage, at: this.now() };
+    const before = this.statuses.get(id);
+    const previousFive = before !== undefined && before.kind !== "failed" ? fraction(before.reading.fiveHour) : null;
     this.statuses.set(id, { kind: "ready", reading });
     this.deps.store.addReading(id, reading);
     this.deps.store.markSuccess(id, reading.at);
@@ -315,6 +328,38 @@ export class Engine {
       todayCost: today?.cost ?? null,
       plan: plan === undefined ? "cached" : (plan.planId ?? "free"),
     });
+    this.rollUp(id, reading, today, previousFive);
+    this.checkThreshold(current, reading);
+  }
+
+  /** Folds a reading into its account's day, for history, plan fit and the monthly forecast. */
+  private rollUp(id: string, reading: Reading, today: SpendTotals | null, previousFive: number | null): void {
+    const day = localDay(reading.at);
+    const totals = rollUp(
+      this.deps.store.day(id, day),
+      { day, fiveHour: fraction(reading.fiveHour), weekly: fraction(reading.weekly), todayCost: today?.cost ?? null, todayRequests: today?.requests ?? null },
+      previousFive,
+    );
+    this.deps.store.saveDay(id, totals);
+  }
+
+  /** Fires the 5 hour alert once per window when use crosses `settings.alertAt`. */
+  private checkThreshold(account: AccountRow, reading: Reading): void {
+    const at = this.currentSettings.alertAt;
+    const five = reading.fiveHour;
+    if (at === null || five === null || !account.enabled) return;
+    const percent = Math.round(Math.min(five.used / five.cap, 1) * 100);
+    // A window is identified by its reset time; without one, by the hour it was first crossed.
+    const windowKey = five.resetsAt === null ? `h${Math.floor(reading.at / 3_600_000)}` : `r${Math.round(five.resetsAt / 60_000)}`;
+    if (percent < at) {
+      // Back under the line (a new window, or the threshold was raised): the next crossing fires again.
+      if (percent < at - 10) this.deps.store.setAlertWindow(account.id, "threshold", null, reading.at);
+      return;
+    }
+    if (this.deps.store.alertWindow(account.id, "threshold") === windowKey) return;
+    this.deps.store.setAlertWindow(account.id, "threshold", windowKey, reading.at);
+    this.deps.log.info("alerts", "threshold alert", { account: account.id, percent, at });
+    this.emit({ _tag: "AlertFired", account: account.id as AccountId, label: account.label, kind: "threshold", percent, resetsAt: five.resetsAt });
   }
 
   private softFail(what: string, ctx: Record<string, unknown>, error: unknown): null {
@@ -331,7 +376,13 @@ export class Engine {
     this.deps.store.markError(account.id, this.now(), problem);
     this.deps.log.warn("poller", "refresh failed", { account: account.id, keyHint: account.keyHint, problem, detail });
     this.emit({ _tag: "RefreshFailed", account: account.id as AccountId, problem });
-    if (problem.kind === "revoked" && !wasRevoked) this.emit({ _tag: "KeyRevoked", account: account.id as AccountId });
+    if (problem.kind === "revoked" && !wasRevoked) {
+      this.emit({ _tag: "KeyRevoked", account: account.id as AccountId });
+      if (this.currentSettings.alertRevoked && account.enabled) {
+        this.deps.log.info("alerts", "revoked alert", { account: account.id });
+        this.emit({ _tag: "AlertFired", account: account.id as AccountId, label: account.label, kind: "revoked", percent: null, resetsAt: null });
+      }
+    }
   }
 
   private seedStatus(account: AccountRow): void {
@@ -580,6 +631,7 @@ export class Engine {
       const reading = status !== undefined && status.kind !== "failed" ? status.reading : null;
       const plan = this.planOf(account);
       const samples = this.deps.store.samples(account.id, now - SPARK_SPAN);
+      const days = this.deps.store.days(localDay(now - 30 * 86_400_000), account.id);
       return {
         id: account.id as AccountId,
         label: account.label,
@@ -595,6 +647,9 @@ export class Engine {
         spend: { period: this.deps.store.spend(account.id, "period", 0), today: this.deps.store.spend(account.id, "today", todayStart) },
         spark: spark(samples),
         pace: estimatePace(samples, now),
+        weeklyPace: estimatePace(this.deps.store.weeklySamples(account.id, now - SPARK_SPAN), now, SPARK_SPAN),
+        monthlyRunsOutAt: monthlyRunsOutAt(reading?.monthlyRemaining ?? null, days, now),
+        planFit: planFit(days, plan),
         studioUrl: account.handle === null ? null : `https://commandcode.ai/${account.handle}/settings/usage`,
         checking: this.inFlight.has(account.id),
       };
@@ -624,7 +679,11 @@ export class Engine {
       accounts: views,
       focused: focused?.id ?? null,
       roomiest: roomiest(rooms),
-      menuBar: menuBar(focused === null ? null : { id: focused.id, revoked: problemOfFocused?.kind === "revoked", fiveHour: focused.fiveHour }),
+      menuBar: menuBar(
+        this.currentSettings.labelStyle,
+        focused === null ? null : { ...focused, revoked: problemOfFocused?.kind === "revoked" },
+        enabled.map((v) => ({ ...v, revoked: v.state._tag === "Failed" && v.state.problem.kind === "revoked" })),
+      ),
       today: todayCosts.length === 0 ? null : { cost: todayCosts.reduce((a, b) => a + b, 0), counted: todayCosts.length, of: enabled.length },
       models: { today: summarize(spans.today, "model"), week: summarize(spans.week, "model"), month: summarize(spans.month, "model") },
       projects: { today: summarize(spans.today, "project"), week: summarize(spans.week, "project"), month: summarize(spans.month, "project") },
@@ -633,6 +692,26 @@ export class Engine {
       settings: this.currentSettings,
       cmdLogin: { available: loginKey !== null, keyHint: loginKey === null ? null : keyHint(loginKey) },
     };
+  }
+
+  // MARK: History and export
+
+  /** Daily rollups for the last `days` days (1 to 90), oldest first; one account or all. */
+  history(id: string | null, days: number): Array<DailyRollup> {
+    const span = Math.min(Math.max(Math.round(days), 1), 90);
+    return this.deps.store.days(localDay(spanStart(this.now(), span)), id);
+  }
+
+  /** Usage as text: daily CSV, cmd turns CSV, or a plain summary. */
+  export(format: "daily" | "turns" | "summary", days: number | null): string {
+    const span = Math.min(Math.max(Math.round(days ?? 30), 1), 90);
+    this.deps.log.info("export", "export", { format, days: span });
+    if (format === "summary") return summaryText(this.snapshot(), this.now());
+    if (format === "turns") {
+      return turnsCsv(this.deps.store.turnsSince(spanStart(this.now(), span)).map((t) => ({ ...t, project: projectName(t.project) })));
+    }
+    const labels = new Map(this.deps.store.accounts().map((a) => [a.id, a.label]));
+    return dailyCsv(this.history(null, span), labels);
   }
 
   // MARK: Diagnostics

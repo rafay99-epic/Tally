@@ -239,3 +239,64 @@ describe("concurrent adds", () => {
     expect(t.store.accounts()).toHaveLength(1);
   });
 });
+
+describe("history, alerts and export", () => {
+  test("each reading rolls into its day, and history returns it", async () => {
+    const t = makeEngine();
+    t.api.answers.set(KEY_A, usage(2, 30));
+    const { id } = await t.engine.add(KEY_A);
+    await settle();
+    await t.engine.refreshAll();
+    const days = t.engine.history(id, 7);
+    expect(days).toHaveLength(1);
+    expect(days[0]).toMatchObject({ account: id, cost: 1.5, requests: 3, peakFive: 0.5, peakWeek: 0.5, capHits: 0 });
+  });
+
+  test("the threshold alert fires once per window, only when turned on", async () => {
+    const t = makeEngine();
+    const events: Array<string> = [];
+    t.engine.onEvent((e) => events.push(e._tag === "AlertFired" ? `${e.kind}:${e.percent}` : e._tag));
+    t.api.answers.set(KEY_A, usage(3.6));
+    await t.engine.add(KEY_A);
+    await settle();
+    await t.engine.refreshAll();
+    expect(events).toEqual([]);
+    t.engine.updateSettings({ alertAt: 80 });
+    await t.engine.refreshAll();
+    await t.engine.refreshAll();
+    expect(events).toEqual(["threshold:90"]);
+  });
+
+  test("the revoked alert fires on the transition when turned on", async () => {
+    const t = makeEngine();
+    const events: Array<string> = [];
+    t.engine.onEvent((e) => events.push(e._tag === "AlertFired" ? e.kind : e._tag));
+    t.api.answers.set(KEY_A, usage());
+    await t.engine.add(KEY_A);
+    await settle();
+    t.engine.updateSettings({ alertRevoked: true });
+    t.api.answers.set(KEY_A, { kind: "revoked", status: 401 });
+    await t.engine.refreshAll();
+    expect(events).toEqual(["RefreshFailed", "KeyRevoked", "revoked"]);
+  });
+
+  test("label style changes what the menu bar shows", async () => {
+    const t = makeEngine();
+    t.api.answers.set(KEY_A, usage(1, 45));
+    await t.engine.add(KEY_A);
+    await settle();
+    t.engine.updateSettings({ labelStyle: "weekly" });
+    expect(t.engine.snapshot().menuBar).toMatchObject({ _tag: "Window", metric: "weekly", window: { percent: 75 } });
+  });
+
+  test("export gives daily CSV, turns CSV and a summary", async () => {
+    const t = makeEngine();
+    t.api.answers.set(KEY_A, usage());
+    await t.engine.add(KEY_A, "Work");
+    await settle();
+    await t.engine.refreshAll();
+    expect(t.engine.export("daily", 7).split("\n")[1]).toContain(",Work,1.5000,3,");
+    expect(t.engine.export("turns", 7).startsWith("time,project,model")).toBe(true);
+    expect(t.engine.export("summary", null)).toContain("Work (GOAT): 5h 25%");
+  });
+});

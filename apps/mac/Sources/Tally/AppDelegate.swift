@@ -18,6 +18,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let updater: Updater
     private lazy var windows = WindowController(accounts: accounts, usage: usage, loginItem: loginItem, updater: updater)
     private var statusItem: StatusItemController?
+    private lazy var hotKey = HotKey { [weak self] in self?.statusItem?.showPanel() }
+    private lazy var alerts = AlertNotifier(log: engine.log)
     private var sleepObservers: [NSObjectProtocol] = []
 
     override init() {
@@ -53,7 +55,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Created after launch: a status item made while NSApplication is still starting
         // can end up with a zero-height window.
         statusItem = StatusItemController(accounts: accounts, usage: usage, models: models, updater: updater, windows: windows)
+        engine.onEvent = { [weak self] event in self?.alerts.handle(event) }
         engine.start()
+        // Settings live in the engine, so the shortcut and alert permission follow its snapshot.
+        observeChanges(of: { [engine] in engine.snapshot?.settings.hotkey ?? "off" }) { [weak self] in self?.hotKey.set($0) }
+        observeChanges(of: { [engine] in engine.snapshot.map { $0.settings.alertAt != nil || $0.settings.alertRevoked } ?? false }) { [weak self] in
+            self?.alerts.alertsChanged(enabled: $0)
+        }
         updater.start()
 
         // No polling while the Mac sleeps. On wake, give Wi-Fi a few seconds to reconnect before

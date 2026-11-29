@@ -119,6 +119,8 @@ export const handlersLayer = TallyRpc.toLayer(
       refresh: ({ id, ifOlderThanMs }) =>
         c("refresh", () => engine.refresh({ ...(id === undefined ? {} : { id }), ...(ifOlderThanMs === undefined ? {} : { ifOlderThanMs }) })),
       "settings.update": (patch) => c("settings.update", () => engine.updateSettings(patch)),
+      "history.days": ({ id, days }) => c("history.days", () => engine.history(id ?? null, days)),
+      export: ({ format, days }) => c("export", () => engine.export(format, days ?? null)),
       "power.set": ({ awake }) => Effect.sync(() => engine.setAwake(awake)),
     });
   }),

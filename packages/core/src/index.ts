@@ -1,4 +1,4 @@
-import type { AccountId, MenuBar, Pace, PlanView, UsageRow, WindowView } from "@tally/contracts";
+import type { AccountId, LabelStyle, MenuBar, Pace, PlanView, UsageRow, WindowView } from "@tally/contracts";
 
 /**
  * Pure domain math, shared by the engine and any client that needs it. No IO and no clocks:
@@ -72,12 +72,12 @@ const sameWindow = (a: number | null, b: number | null): boolean =>
  * Where the 5 hour window is heading, from the last hour of readings in the current window.
  * Null until two readings at least four minutes apart, or when the window is already full.
  */
-export const estimatePace = (samples: ReadonlyArray<Sample>, now: number): Pace | null => {
+export const estimatePace = (samples: ReadonlyArray<Sample>, now: number, lookback = LOOKBACK): Pace | null => {
   const last = samples.at(-1);
   if (last === undefined || last.used >= last.cap) return null;
   // Readings before the last reset belong to another window. A reset shows as a new resetsAt or,
   // when the API leaves resetsAt out, as use dropping, so the window starts after the last drop.
-  const recent = samples.filter((s) => now - s.at <= LOOKBACK && sameWindow(s.resetsAt, last.resetsAt));
+  const recent = samples.filter((s) => now - s.at <= lookback && sameWindow(s.resetsAt, last.resetsAt));
   let start = 0;
   for (let i = 1; i < recent.length; i++) if (recent[i]!.used < recent[i - 1]!.used) start = i;
   const first = recent[start];
@@ -119,12 +119,29 @@ export const roomiest = (rooms: ReadonlyArray<Room>): AccountId | null => {
   }).id;
 };
 
-export const menuBar = (
-  focused: { readonly id: AccountId; readonly revoked: boolean; readonly fiveHour: WindowView | null } | null,
-): MenuBar => {
-  if (focused === null) return { _tag: "Idle" };
-  if (focused.revoked) return { _tag: "Revoked", account: focused.id };
-  return focused.fiveHour === null ? { _tag: "Idle" } : { _tag: "Window", account: focused.id, window: focused.fiveHour };
+export interface LabelAccount {
+  readonly id: AccountId;
+  readonly revoked: boolean;
+  readonly fiveHour: WindowView | null;
+  readonly weekly: WindowView | null;
+}
+
+/** The menu bar label for a style. `highest` picks across `enabled`; the others use `focused`. */
+export const menuBar = (style: LabelStyle, focused: LabelAccount | null, enabled: ReadonlyArray<LabelAccount> = []): MenuBar => {
+  let subject = focused;
+  if (style === "highest") {
+    let best: LabelAccount | null = null;
+    for (const a of enabled) {
+      if (a.revoked || a.fiveHour === null) continue;
+      if (best === null || a.fiveHour.fraction > (best.fiveHour?.fraction ?? -1)) best = a;
+    }
+    subject = best ?? focused;
+  }
+  if (subject === null) return { _tag: "Idle" };
+  if (subject.revoked) return { _tag: "Revoked", account: subject.id };
+  const window = style === "weekly" ? subject.weekly : subject.fiveHour;
+  if (window === null) return { _tag: "Idle" };
+  return { _tag: "Window", account: subject.id, window, metric: style === "weekly" ? "weekly" : "fiveHour", showText: style !== "ring" };
 };
 
 /** `user_…1234`. Keys too short to hide anything show only the ellipsis. */
@@ -201,3 +218,5 @@ export const projectName = (folder: string): string => {
   const match = /^users-[^-]+-(?:(?:code|projects|dev|src|repos|work)-)?(.+)$/.exec(folder);
   return match?.[1] ?? folder;
 };
+
+export * from "./history.ts";

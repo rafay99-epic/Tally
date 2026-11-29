@@ -62,6 +62,28 @@ export const MIGRATIONS: ReadonlyArray<Migration> = [
     `,
   },
   { id: 2, sql: "CREATE UNIQUE INDEX accounts_fingerprint ON accounts(fingerprint)" },
+  {
+    id: 3,
+    sql: `
+      CREATE TABLE days (
+        account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+        day TEXT NOT NULL,
+        cost REAL NOT NULL,
+        requests INTEGER NOT NULL,
+        peak_five REAL NOT NULL,
+        peak_week REAL NOT NULL,
+        cap_hits INTEGER NOT NULL,
+        PRIMARY KEY (account_id, day)
+      );
+      CREATE TABLE alert_state (
+        account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+        kind TEXT NOT NULL,
+        window_key TEXT NOT NULL,
+        fired_at INTEGER NOT NULL,
+        PRIMARY KEY (account_id, kind)
+      );
+    `,
+  },
 ];
 
 const PRAGMAS = [

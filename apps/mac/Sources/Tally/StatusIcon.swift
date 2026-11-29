@@ -8,11 +8,11 @@ enum StatusIcon {
     private static let side: CGFloat = 14
     private static let line: CGFloat = 2
 
-    static func image(for summary: MenuBarSummary, tint: NSColor? = nil) -> NSImage? {
-        let image = switch summary {
+    static func image(for label: MenuBarLabel, tint: NSColor? = nil) -> NSImage? {
+        let image = switch label {
         case .idle: symbol("gauge.with.dots.needle.33percent", tint)
         case .revoked: symbol("exclamationmark.triangle", tint)
-        case .fiveHour(let window): ring(window.fraction, tint ?? .black)
+        case .window(let window, _, _): ring(window.fraction, tint ?? .black)
         }
         image?.isTemplate = tint == nil
         return image

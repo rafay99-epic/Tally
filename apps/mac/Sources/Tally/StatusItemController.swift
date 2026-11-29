@@ -31,26 +31,26 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
         button.sendAction(on: [.leftMouseUp, .rightMouseUp])
         button.imagePosition = .imageLeading
         button.font = .monospacedDigitSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
-        render(usage.menuBarSummary)
-        observeChanges(of: { usage.menuBarSummary }) { [weak self] in self?.render($0) }
+        render(usage.menuBarLabel)
+        observeChanges(of: { usage.menuBarLabel }) { [weak self] in self?.render($0) }
     }
 
     /// Dev builds draw the ring and percentage in orange, so they never pass for the release.
     private let tint: NSColor? = AppInfo.isDev ? .systemOrange : nil
 
-    private func render(_ summary: MenuBarSummary) {
+    private func render(_ label: MenuBarLabel) {
         guard let button = item.button else { return }
-        button.image = StatusIcon.image(for: summary, tint: tint)
-        switch summary {
+        button.image = StatusIcon.image(for: label, tint: tint)
+        switch label {
         case .idle:
             button.title = ""
             button.setAccessibilityLabel(AppInfo.name)
         case .revoked:
             button.title = ""
             button.setAccessibilityLabel("\(AppInfo.name), key revoked")
-        case .fiveHour(let window):
-            setTitle("\(window.percent)%")
-            button.setAccessibilityLabel("\(AppInfo.name), \(window.percent)% of the 5 hour window used")
+        case .window(let window, let weekly, let showText):
+            setTitle(showText ? "\(window.percent)%" : "")
+            button.setAccessibilityLabel("\(AppInfo.name), \(window.percent)% of the \(weekly ? "weekly" : "5 hour") window used")
         }
     }
 

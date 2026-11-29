@@ -55,6 +55,8 @@ Each line is one JSON object:
 | `logs` | `cmd logs scanned`, `cmd log scan failed` | Reading `~/.commandcode/projects/*/*.jsonl`. |
 | `settings` | `settings changed` | Has `before` and `after`. |
 | `power` | `sleep`, `wake` | From the app. No polling while asleep. |
+| `alerts` | `threshold alert`, `revoked alert` | An alert the settings turned on fired (once per 5 hour window). In app.log: `notification permission`, `notification posted`, `notification failed`. |
+| `export` | `export` | A CSV or summary was produced, with `format` and `days`. |
 | `rpc` | `connection rejected`, `call failed`, `call crashed` | `rejected` gives a `reason`: `host`, `origin` or `token`. `crashed` is an engine bug, with a stack. |
 | `host` (app.log) | `engine spawned`, `engine ready`, `attached`, `engine exited`, `restarting engine`, `engine stderr`, `engine binary missing`, `replacing older engine` | How the app started or found its engine. |
 | `engine` (app.log) | `connected`, `connection failed`, `snapshot stream ended`, `call failed` | The app's socket to the engine. |

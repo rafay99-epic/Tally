@@ -2,7 +2,7 @@ import * as Rpc from "effect/rpc/Rpc";
 import * as RpcGroup from "effect/rpc/RpcGroup";
 import * as Schema from "effect/Schema";
 
-import { AccountId, AccountView, EngineEvent, PlanView, Problem, Settings, SettingsPatch, Snapshot } from "./domain.ts";
+import { AccountId, AccountView, DailyRollup, EngineEvent, PlanView, Problem, Settings, SettingsPatch, Snapshot } from "./domain.ts";
 import { DoctorReport, EngineInfo } from "./engine.ts";
 
 /** The key was refused by Command Code, or couldn't be checked. */
@@ -105,6 +105,19 @@ export const TallyRpc = RpcGroup.make(
     payload: { id: Schema.optionalKey(AccountId), ifOlderThanMs: Schema.optionalKey(Schema.Number) },
   }),
   Rpc.make("settings.update", { payload: SettingsPatch, success: Settings }),
+  /** Daily rollups, oldest first, for up to 90 days; one account or all. */
+  Rpc.make("history.days", {
+    payload: { id: Schema.optionalKey(Schema.NullOr(AccountId)), days: Schema.Number },
+    success: Schema.Array(DailyRollup),
+  }),
+  /**
+   * Usage as text: `daily` CSV of rollups, `turns` CSV of cmd log turns (machine-wide), or a
+   * plain-text `summary` of every account for pasting into notes or an expense report.
+   */
+  Rpc.make("export", {
+    payload: { format: Schema.Literals(["daily", "turns", "summary"]), days: Schema.optionalKey(Schema.NullOr(Schema.Number)) },
+    success: Schema.String,
+  }),
   /** Sleep and wake come from the shell, so the engine needs no OS power APIs. */
   Rpc.make("power.set", { payload: { awake: Schema.Boolean } }),
 );

@@ -66,6 +66,36 @@ public enum WireAccountState: Decodable, Hashable, Sendable {
     }
 }
 
+public enum WirePlanFit: Decodable, Hashable, Sendable {
+    case tight(capHits: Int)
+    case roomy(peakWeekly: Double, cheaper: String?)
+    case fits(peakWeekly: Double)
+
+    private struct Tight: Decodable { let capHits: Int }
+    private struct Roomy: Decodable { let peakWeekly: Double; let cheaper: String? }
+    private struct Fits: Decodable { let peakWeekly: Double }
+
+    public init(from decoder: any Decoder) throws {
+        switch try Tag(from: decoder)._tag {
+        case "Tight": self = .tight(capHits: try Tight(from: decoder).capHits)
+        case "Roomy":
+            let r = try Roomy(from: decoder)
+            self = .roomy(peakWeekly: r.peakWeekly, cheaper: r.cheaper)
+        default: self = .fits(peakWeekly: try Fits(from: decoder).peakWeekly)
+        }
+    }
+}
+
+public struct WireDay: Codable, Hashable, Sendable {
+    public let account: String
+    public let day: String
+    public let cost: Double
+    public let requests: Double
+    public let peakFive: Double
+    public let peakWeek: Double
+    public let capHits: Int
+}
+
 public struct WirePlan: Codable, Hashable, Sendable {
     public let id: String
     public let name: String
@@ -101,6 +131,9 @@ public struct WireAccount: Decodable, Hashable, Sendable, Identifiable {
     public let spend: WireSpendPair
     public let spark: [Double]
     public let pace: WirePace?
+    public let weeklyPace: WirePace?
+    public let monthlyRunsOutAt: Double?
+    public let planFit: WirePlanFit?
     public let studioUrl: String?
     public let checking: Bool
 }
@@ -125,17 +158,18 @@ public struct WireBreakdown: Codable, Hashable, Sendable {
 public enum WireMenuBar: Decodable, Hashable, Sendable {
     case idle
     case revoked(account: String)
-    case window(account: String, window: WireWindow)
+    /// `metric` is "fiveHour" or "weekly"; `showText` is false for the ring-only style.
+    case window(account: String, window: WireWindow, metric: String, showText: Bool)
 
     private struct Revoked: Decodable { let account: String }
-    private struct Window: Decodable { let account: String; let window: WireWindow }
+    private struct Window: Decodable { let account: String; let window: WireWindow; let metric: String; let showText: Bool }
 
     public init(from decoder: any Decoder) throws {
         switch try Tag(from: decoder)._tag {
         case "Revoked": self = .revoked(account: try Revoked(from: decoder).account)
         case "Window":
             let w = try Window(from: decoder)
-            self = .window(account: w.account, window: w.window)
+            self = .window(account: w.account, window: w.window, metric: w.metric, showText: w.showText)
         default: self = .idle
         }
     }
@@ -144,6 +178,13 @@ public enum WireMenuBar: Decodable, Hashable, Sendable {
 public struct WireSettings: Codable, Hashable, Sendable {
     public let refreshMinutes: Int
     public let logLevel: String
+    /// focused, ring, highest, weekly
+    public let labelStyle: String
+    /// off, optionCommandT, controlOptionT, shiftCommandT
+    public let hotkey: String
+    /// 5 hour percent that triggers an alert; nil is off.
+    public let alertAt: Int?
+    public let alertRevoked: Bool
 }
 
 public struct WireToday: Codable, Hashable, Sendable {
@@ -227,10 +268,13 @@ public struct DoctorReport: Decodable, Sendable {
 public enum EngineEvent: Decodable, Hashable, Sendable {
     case refreshFailed(account: String, problem: WireProblem)
     case keyRevoked(account: String)
+    /// Only sent for alerts the settings turn on. `kind` is "threshold" or "revoked".
+    case alert(account: String, label: String, kind: String, percent: Int?, resetsAt: Double?)
     case other(String)
 
     private struct Failed: Decodable { let account: String; let problem: WireProblem }
     private struct Revoked: Decodable { let account: String }
+    private struct Alert: Decodable { let account: String; let label: String; let kind: String; let percent: Int?; let resetsAt: Double? }
 
     public init(from decoder: any Decoder) throws {
         switch try Tag(from: decoder)._tag {
@@ -238,6 +282,9 @@ public enum EngineEvent: Decodable, Hashable, Sendable {
             let f = try Failed(from: decoder)
             self = .refreshFailed(account: f.account, problem: f.problem)
         case "KeyRevoked": self = .keyRevoked(account: try Revoked(from: decoder).account)
+        case "AlertFired":
+            let a = try Alert(from: decoder)
+            self = .alert(account: a.account, label: a.label, kind: a.kind, percent: a.percent, resetsAt: a.resetsAt)
         case let tag: self = .other(tag)
         }
     }
