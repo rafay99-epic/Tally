@@ -53,9 +53,11 @@ export const connect = (file: EngineFile): Effect.Effect<TallyClient, EngineMism
     if (file.protocol !== PROTOCOL_VERSION) {
       return yield* Effect.fail(new EngineMismatch(`engine speaks protocol ${file.protocol}, this client ${PROTOCOL_VERSION}; restart Tally`));
     }
+    // Sending the token as a header needs Bun's WebSocket (Node's and browsers' can't); an
+    // Electron renderer will need its own constructor, so fail loudly rather than connect unauthenticated.
+    if (typeof Bun === "undefined") return yield* Effect.die(new Error("@tally/client-runtime connect() needs Bun"));
     const webSocket: Socket.WebSocketConstructor["Service"] = (url) =>
-      // Bun's WebSocket takes headers; browsers can't, which is why the engine also refuses any Origin.
-      new WebSocket(url, { headers: { Authorization: `Bearer ${file.token}` } } as unknown as string[]);
+      new WebSocket(url, { headers: { Authorization: `Bearer ${file.token}` } });
     const protocol = Layer.effect(RpcClient.Protocol, RpcClient.makeProtocolSocket({ retryTransientErrors: false })).pipe(
       Layer.provide(
         Layer.mergeAll(
