@@ -6,10 +6,10 @@ import TallyUI
 /// Opens the onboarding and Settings windows, one of each, reused while open.
 ///
 /// Tally lives in the menu bar, but while one of its windows is open it also shows in the Dock
-/// and the app switcher (⌘-Tab), like other menu bar apps with settings. Closing the last window
-/// takes it out again.
+/// and the app switcher (⌘-Tab), like other menu bar apps with settings. Closing the last window,
+/// About included, takes it out again.
 @MainActor
-final class WindowController: NSObject, NSWindowDelegate {
+final class WindowController: NSObject {
     private let accounts: AccountStore
     private let usage: UsageStore
     private let loginItem: LoginItem
@@ -20,6 +20,10 @@ final class WindowController: NSObject, NSWindowDelegate {
         self.accounts = accounts
         self.usage = usage
         self.loginItem = loginItem
+        super.init()
+        // Every window, not just ours: the About panel is AppKit's and has no delegate we set.
+        NotificationCenter.default.addObserver(self, selector: #selector(windowWillClose(_:)),
+                                               name: NSWindow.willCloseNotification, object: nil)
     }
 
     /// Onboarding when there are no accounts yet, Settings otherwise.
@@ -64,7 +68,6 @@ final class WindowController: NSObject, NSWindowDelegate {
         window.titleVisibility = .hidden
         window.isMovableByWindowBackground = true
         window.isReleasedWhenClosed = false
-        window.delegate = self
         window.center()
         return window
     }
@@ -78,8 +81,10 @@ final class WindowController: NSObject, NSWindowDelegate {
 
     /// The last window closing takes Tally out of the Dock and hands focus back to the app the
     /// user came from, so keystrokes don't land in a menu bar app with nothing on screen.
-    func windowWillClose(_ notification: Notification) {
-        guard !NSApp.hasTitledWindow(except: notification.object as? NSWindow) else { return }
+    @objc private func windowWillClose(_ notification: Notification) {
+        // The panel and the status item are untitled; sheets close over a window that stays.
+        guard let closing = notification.object as? NSWindow, closing.styleMask.contains(.titled),
+              closing.sheetParent == nil, !NSApp.hasTitledWindow(except: closing) else { return }
         NSApp.setActivationPolicy(.accessory)
         NSApp.hide(nil)
     }
