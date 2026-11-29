@@ -81,9 +81,15 @@ export const serve = async (options: ServeOptions): Promise<number> => {
 
   const lock = acquireLock(lockFile(data));
   if (!lock.held) {
-    const running = readEngineFile(paths.engineFile);
+    // The winner writes engine.json only once it's listening; give it time rather than leave a
+    // child's parent waiting for a line that never comes.
+    let running = readEngineFile(paths.engineFile);
+    for (let waited = 0; running === null && options.mode === "child" && waited < 15_000; waited += 200) {
+      await Bun.sleep(200);
+      running = readEngineFile(paths.engineFile);
+    }
     log.info("engine", "already running", { owner: lock.owner, port: running?.port ?? null, mode: options.mode });
-    if (options.mode === "child" && running !== null) writeLine({ t: "busy", pid: running.pid, port: running.port });
+    if (options.mode === "child") writeLine({ t: "busy", pid: running?.pid ?? lock.owner, port: running?.port ?? 0 });
     else process.stderr.write(`Tally engine already running (pid ${lock.owner}${running ? `, port ${running.port}` : ""}).\n`);
     return EXIT.alreadyRunning;
   }
