@@ -28,10 +28,11 @@ public struct LegacyImport {
             return
         }
         var accounts: [LegacyAccount] = []
+        // Refused reads only. No item at all means it was already moved (or never saved).
         var unreadable = 0
         for account in old {
             do {
-                guard let key = try keys.key(for: account.id) else { unreadable += 1; continue }
+                guard let key = try keys.key(for: account.id) else { continue }
                 accounts.append(LegacyAccount(id: account.id.uuidString, label: account.label, enabled: account.isEnabled, key: key))
             } catch {
                 unreadable += 1
@@ -60,7 +61,9 @@ public struct LegacyImport {
             for account in accounts {
                 if let id = UUID(uuidString: account.id) { keys.delete(for: id) }
             }
-            prefs.engineImported = true
+            // Keys the Keychain wouldn't give up this time stay in their old items; try again on
+            // the next connect rather than strand those accounts.
+            if unreadable == 0 { prefs.engineImported = true }
             log.info("import", "v0.5 accounts moved to the engine", ["imported": result.imported, "skipped": result.skipped, "unreadable": unreadable])
         } catch {
             log.error("import", "v0.5 import failed, will retry", ["error": "\(error)", "accounts": accounts.count])
