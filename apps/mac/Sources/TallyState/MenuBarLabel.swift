@@ -49,8 +49,12 @@ public struct MenuBarLabel: Hashable, Sendable {
 extension MenuBarLabel {
     /// The label for a snapshot. `stoppedAt` is set while the engine is unreachable after having
     /// answered; `restarting` covers a restart the user asked for, which reads as Checking….
-    static func make(snapshot: Snapshot?, stoppedAt: Date?, restarting: Bool, appName: String) -> MenuBarLabel {
+    /// `failure` is a problem a restart can't fix (the engine is missing from the app).
+    static func make(snapshot: Snapshot?, stoppedAt: Date?, restarting: Bool, appName: String, failure: String? = nil) -> MenuBarLabel {
         let checking = MenuBarLabel(mark: .emptyRing, tooltip: "\(appName) · Checking…", accessibility: "\(appName), checking")
+        if let failure {
+            return MenuBarLabel(mark: .stopped, text: "Stopped", tooltip: "\(appName): \(failure)", accessibility: "\(appName), engine stopped")
+        }
         if let stoppedAt, !restarting {
             return MenuBarLabel(
                 mark: .stopped, text: "Stopped",

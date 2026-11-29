@@ -22,6 +22,7 @@ public struct HistoryView: View {
 
     @State private var exporting: CSVDocument?
     @State private var copied = false
+    @State private var copies = 0
     @State private var exportFailed = false
 
     public init(store: HistoryStore, actions: HistoryActions) {
@@ -168,8 +169,8 @@ public struct HistoryView: View {
                 Text("Checking…")
             } else if store.failure != nil {
                 Label("Couldn't load history", systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
-            } else if store.isStale, let last = store.lastRefresh {
-                Label(HistoryFormat.ago(last, now: now), systemImage: "clock")
+            } else if store.isStale {
+                Label(store.lastRefresh.map { HistoryFormat.ago($0, now: now) } ?? "Not up to date", systemImage: "clock")
             } else {
                 Text(HistoryFormat.range(days))
             }
@@ -207,9 +208,12 @@ public struct HistoryView: View {
     private func copySummary() async {
         guard let text = await store.export(.summary) else { return flagExportFailure() }
         actions.copy(text)
+        copies += 1
+        let copy = copies
         copied = true
         try? await Task.sleep(for: .seconds(2))
-        copied = false
+        // A later copy owns the "Copied" label until its own two seconds are up.
+        if copy == copies { copied = false }
     }
 
     private func flagExportFailure() {

@@ -129,7 +129,14 @@ public final class EngineStore {
         isRestarting = true
         if let client {
             Task {
-                do { try await client.call("engine.shutdown") } catch { log.warn("engine", "shutdown call failed", ["error": "\(error)"]) }
+                do {
+                    try await client.call("engine.shutdown")
+                } catch {
+                    // The engine is still connected (or the loop will notice it isn't), so the
+                    // label goes back to the snapshot instead of Checking… for good.
+                    log.warn("engine", "shutdown call failed", ["error": "\(error)"])
+                    self.isRestarting = false
+                }
             }
         } else {
             loop?.cancel()

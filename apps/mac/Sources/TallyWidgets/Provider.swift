@@ -43,10 +43,12 @@ struct Provider<Intent: WidgetConfigurationIntent>: AppIntentTimelineProvider {
     func timeline(for configuration: Intent, in context: Context) async -> Timeline<TallyEntry<Intent>> {
         let now = Date()
         let data = WidgetFile.load()
-        let entries = (0...24).map { step in
+        // Entries stop before the silence window, so a late reload can't make a running Tally read
+        // as "isn't running"; WidgetKit asks again at the end and reads the fresh file.
+        let entries = (0..<12).map { step in
             TallyEntry(date: now.addingTimeInterval(Double(step) * 300), data: data, intent: configuration)
         }
-        return Timeline(entries: entries, policy: .after(now.addingTimeInterval(2 * 3600)))
+        return Timeline(entries: entries, policy: .atEnd)
     }
 }
 

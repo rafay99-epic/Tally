@@ -116,7 +116,9 @@ public final class UsageStore {
 
     /// The status item's label: the engine's choice for the label style, plus the connection.
     public var menuBarLabel: MenuBarLabel {
-        MenuBarLabel.make(snapshot: engine.snapshot, stoppedAt: engine.stoppedAt, restarting: engine.isRestarting, appName: appName)
+        let failure: String? = if case .failed(let message) = engine.connection { message } else { nil }
+        return MenuBarLabel.make(snapshot: engine.snapshot, stoppedAt: engine.stoppedAt, restarting: engine.isRestarting,
+                                 appName: appName, failure: failure)
     }
 
     /// The name the label's tooltip uses ("Tally" or "Tally Dev"). Set once by the app.
