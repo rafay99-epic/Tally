@@ -48,7 +48,7 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
         case .revoked:
             button.title = ""
             button.setAccessibilityLabel("\(AppInfo.name), key revoked")
-        case .window(let window, let weekly, let showText):
+        case .window(let window, let weekly, let showText, _):
             setTitle(showText ? "\(window.percent)%" : "")
             button.setAccessibilityLabel("\(AppInfo.name), \(window.percent)% of the \(weekly ? "weekly" : "5 hour") window used")
         }

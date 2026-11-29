@@ -94,8 +94,8 @@ export const DEFAULT_SETTINGS: Settings = {
   refreshMinutes: 5,
   logLevel: "info",
   labelStyle: "focused",
-  hotkey: "off",
-  alertAt: null,
+  alertMode: "off",
+  alertAt: 80,
   alertRevoked: false,
 };
 
@@ -330,12 +330,21 @@ export class Store {
   settings(): Settings {
     const raw = this.setting("settings");
     if (raw === null) return DEFAULT_SETTINGS;
+    let saved: unknown;
     try {
-      // Missing keys (settings saved by an older build) take their defaults.
-      return { ...DEFAULT_SETTINGS, ...decodeSettings(JSON.parse(raw)) };
+      saved = JSON.parse(raw);
     } catch {
       return DEFAULT_SETTINGS;
     }
+    if (typeof saved !== "object" || saved === null) return DEFAULT_SETTINGS;
+    // Key by key, so a value an older build saved (a renamed label style) resets only that key.
+    const settings: Settings = { ...DEFAULT_SETTINGS };
+    for (const [key, value] of Object.entries(saved)) {
+      try {
+        Object.assign(settings, decodeSettings({ [key]: value }));
+      } catch {}
+    }
+    return settings;
   }
 
   saveSettings(settings: Settings): void {

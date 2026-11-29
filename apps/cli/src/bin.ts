@@ -20,8 +20,8 @@ const VERSION = typeof TALLY_VERSION === "string" ? TALLY_VERSION : (process.env
 
 const decodePatch = Schema.decodeUnknownSync(SettingsPatch);
 const CONFIG_HELP =
-  "Keys: refreshMinutes 2|5|15, logLevel info|debug, labelStyle focused|ring|highest|weekly, " +
-  "hotkey off|optionCommandT|controlOptionT|shiftCommandT, alertAt off|50|75|80|90|95, alertRevoked true|false";
+  "Keys: refreshMinutes 2|5|15, logLevel info|debug, labelStyle focused|ring|nextCap|weekly, " +
+  "alertMode off|willCap|threshold, alertAt 50|75|80|90|95, alertRevoked true|false";
 
 // MARK: Arguments
 
@@ -314,7 +314,7 @@ const HELP = `tally ${VERSION}: Command Code usage, from the Tally engine
   tally refresh [<name>]             read now (one account: re-check)
   tally history [<name>] [--days 30] [--json]   daily spend, peaks and cap hits, with a plan fit hint
   tally export [--days 30] [--turns|--summary]  daily CSV, cmd turns CSV, or a plain summary
-  tally config [get|set] [key] [value]   labelStyle, hotkey, alertAt, alertRevoked, refreshMinutes, logLevel
+  tally config [get|set] [key] [value]   labelStyle, alertMode, alertAt, alertRevoked, refreshMinutes, logLevel
   tally logs [--follow] [--level warn] [--since 2h] [--src poller] [--json] [--lines N]
   tally doctor [--json]              engine, paths, secrets and per-account health
   tally serve [--background]         run the engine without the app
@@ -451,10 +451,10 @@ const main = async (): Promise<void> => {
           const [sub, key, value] = args.positional;
           if (sub === "set") {
             if (key === undefined || value === undefined || !Object.hasOwn(SettingsPatch.fields, key)) return fail(CONFIG_HELP);
-            const raw = value === "true" ? true : value === "false" ? false : value === "off" || value === "null" ? null : /^\d+$/.test(value) ? Number(value) : value;
+            const raw = value === "true" ? true : value === "false" ? false : /^\d+$/.test(value) ? Number(value) : value;
             let patch: typeof SettingsPatch.Type;
             try {
-              patch = decodePatch({ [key]: key === "hotkey" && raw === null ? "off" : raw });
+              patch = decodePatch({ [key]: raw });
             } catch {
               return fail(`${key} can't be ${value}. ${CONFIG_HELP}`);
             }

@@ -35,6 +35,10 @@ final class AlertNotifier {
         if kind == "revoked" {
             content.title = "\(label): key revoked"
             content.body = "Command Code stopped accepting this key. Replace it in Tally's Settings."
+        } else if kind == "willCap" {
+            content.title = "\(label): will cap before reset"
+            content.body = "\(percent ?? 0)% of the 5 hour window used at the current pace."
+                + (resetsAt.map { " Resets at \(date($0).formatted(date: .omitted, time: .shortened))." } ?? "")
         } else {
             content.title = "\(label): \(percent ?? 0)% of the 5 hour window used"
             content.body = resetsAt.map { "Resets at \(date($0).formatted(date: .omitted, time: .shortened))." } ?? "Close to the cap."

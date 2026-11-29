@@ -88,17 +88,33 @@ describe("usage rows", () => {
 
 describe("features", () => {
   const w = (fraction: number) => ({ used: fraction * 4, cap: 4, percent: Math.round(fraction * 100), fraction, resetsAt: null });
-  const acct = (id: string, five: number, weekly = 0.5, revoked = false) => ({ id: id as never, revoked, fiveHour: w(five), weekly: w(weekly) });
+  const acct = (id: string, five: number, weekly = 0.5, revoked = false, capAt: number | null = null) => ({
+    id: id as never,
+    revoked,
+    fiveHour: w(five),
+    weekly: w(weekly),
+    pace: capAt === null ? null : ({ _tag: "CapAt", at: capAt } as const),
+    weeklyPace: null,
+  });
 
   test("label styles pick the metric and account", () => {
     const a = acct("a", 0.2, 0.7);
     const b = acct("b", 0.9);
     expect(menuBar("focused", a, [a, b])).toMatchObject({ _tag: "Window", account: "a", metric: "fiveHour", showText: true });
     expect(menuBar("ring", a, [a, b])).toMatchObject({ account: "a", showText: false });
-    expect(menuBar("highest", a, [a, b])).toMatchObject({ account: "b" });
+    expect(menuBar("nextCap", a, [a, b])).toMatchObject({ account: "b", forecast: "calm" });
     expect(menuBar("weekly", a, [a, b])).toMatchObject({ metric: "weekly", window: { percent: 70 } });
     expect(menuBar("focused", acct("c", 0.1, 0.1, true), [])).toEqual({ _tag: "Revoked", account: "c" as never });
     expect(menuBar("focused", null, [])).toEqual({ _tag: "Idle" });
+  });
+
+  test("next cap picks the soonest cap, skips revoked accounts, and marks the forecast", () => {
+    const soon = acct("soon", 0.3, 0.5, false, 1_000);
+    const later = acct("later", 0.8, 0.5, false, 5_000);
+    const revoked = acct("gone", 0.2, 0.5, true, 10);
+    expect(menuBar("nextCap", later, [later, soon, revoked])).toMatchObject({ account: "soon", forecast: "willCap" });
+    expect(menuBar("nextCap", soon, [soon, acct("full", 1)])).toMatchObject({ account: "full", forecast: "atCap" });
+    expect(menuBar("nextCap", revoked, [revoked])).toEqual({ _tag: "Revoked", account: "gone" as never });
   });
 
   test("rollups keep the latest spend, the peaks, and count cap hits on the way up", () => {

@@ -261,10 +261,29 @@ describe("history, alerts and export", () => {
     await settle();
     await t.engine.refreshAll();
     expect(events).toEqual([]);
-    t.engine.updateSettings({ alertAt: 80 });
+    t.engine.updateSettings({ alertMode: "threshold", alertAt: 80 });
     await t.engine.refreshAll();
     await t.engine.refreshAll();
     expect(events).toEqual(["threshold:90"]);
+  });
+
+  test("the will-cap alert fires once per window when the forecast says it caps", async () => {
+    let now = 1_000_000_000_000;
+    const t = makeEngine({ now: () => now });
+    const events: Array<string> = [];
+    t.engine.onEvent((e) => events.push(e._tag === "AlertFired" ? e.kind : e._tag));
+    t.engine.updateSettings({ alertMode: "willCap" });
+    t.api.answers.set(KEY_A, usage(1));
+    await t.engine.add(KEY_A);
+    await settle();
+    expect(events).toEqual([]);
+    now += 5 * 60_000;
+    t.api.answers.set(KEY_A, usage(2));
+    await t.engine.refreshAll();
+    now += 60_000;
+    t.api.answers.set(KEY_A, usage(2.2));
+    await t.engine.refreshAll();
+    expect(events).toEqual(["willCap"]);
   });
 
   test("the revoked alert fires on the transition when turned on", async () => {

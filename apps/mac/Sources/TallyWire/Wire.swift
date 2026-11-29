@@ -158,18 +158,19 @@ public struct WireBreakdown: Codable, Hashable, Sendable {
 public enum WireMenuBar: Decodable, Hashable, Sendable {
     case idle
     case revoked(account: String)
-    /// `metric` is "fiveHour" or "weekly"; `showText` is false for the ring-only style.
-    case window(account: String, window: WireWindow, metric: String, showText: Bool)
+    /// `metric` is "fiveHour" or "weekly"; `showText` is false for the ring-only style;
+    /// `forecast` is "calm", "willCap" or "atCap".
+    case window(account: String, window: WireWindow, metric: String, showText: Bool, forecast: String)
 
     private struct Revoked: Decodable { let account: String }
-    private struct Window: Decodable { let account: String; let window: WireWindow; let metric: String; let showText: Bool }
+    private struct Window: Decodable { let account: String; let window: WireWindow; let metric: String; let showText: Bool; let forecast: String }
 
     public init(from decoder: any Decoder) throws {
         switch try Tag(from: decoder)._tag {
         case "Revoked": self = .revoked(account: try Revoked(from: decoder).account)
         case "Window":
             let w = try Window(from: decoder)
-            self = .window(account: w.account, window: w.window, metric: w.metric, showText: w.showText)
+            self = .window(account: w.account, window: w.window, metric: w.metric, showText: w.showText, forecast: w.forecast)
         default: self = .idle
         }
     }
@@ -178,12 +179,12 @@ public enum WireMenuBar: Decodable, Hashable, Sendable {
 public struct WireSettings: Codable, Hashable, Sendable {
     public let refreshMinutes: Int
     public let logLevel: String
-    /// focused, ring, highest, weekly
+    /// focused, ring, nextCap, weekly
     public let labelStyle: String
-    /// off, optionCommandT, controlOptionT, shiftCommandT
-    public let hotkey: String
-    /// 5 hour percent that triggers an alert; nil is off.
-    public let alertAt: Int?
+    /// off, willCap, threshold
+    public let alertMode: String
+    /// 5 hour percent for the `threshold` mode.
+    public let alertAt: Int
     public let alertRevoked: Bool
 }
 

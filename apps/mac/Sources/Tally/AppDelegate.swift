@@ -18,7 +18,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let updater: Updater
     private lazy var windows = WindowController(accounts: accounts, usage: usage, loginItem: loginItem, updater: updater)
     private var statusItem: StatusItemController?
-    private lazy var hotKey = HotKey { [weak self] in self?.statusItem?.showPanel() }
     private lazy var alerts = AlertNotifier(log: engine.log)
     private var sleepObservers: [NSObjectProtocol] = []
 
@@ -57,9 +56,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         statusItem = StatusItemController(accounts: accounts, usage: usage, models: models, updater: updater, windows: windows)
         engine.onEvent = { [weak self] event in self?.alerts.handle(event) }
         engine.start()
-        // Settings live in the engine, so the shortcut and alert permission follow its snapshot.
-        observeChanges(of: { [engine] in engine.snapshot?.settings.hotkey ?? "off" }) { [weak self] in self?.hotKey.set($0) }
-        observeChanges(of: { [engine] in engine.snapshot.map { $0.settings.alertAt != nil || $0.settings.alertRevoked } ?? false }) { [weak self] in
+        // Settings live in the engine, so the alert permission follows its snapshot.
+        observeChanges(of: { [engine] in engine.snapshot.map { $0.settings.alertMode != "off" || $0.settings.alertRevoked } ?? false }) { [weak self] in
             self?.alerts.alertsChanged(enabled: $0)
         }
         updater.start()

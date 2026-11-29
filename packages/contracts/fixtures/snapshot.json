@@ -108,7 +108,8 @@
       "resetsAt": null
     },
     "metric": "fiveHour",
-    "showText": true
+    "showText": true,
+    "forecast": "calm"
   },
   "today": {
     "cost": 1.5,
@@ -131,8 +132,8 @@
     "refreshMinutes": 5,
     "logLevel": "info",
     "labelStyle": "focused",
-    "hotkey": "off",
-    "alertAt": null,
+    "alertMode": "off",
+    "alertAt": 80,
     "alertRevoked": false
   },
   "cmdLogin": {

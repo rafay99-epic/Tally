@@ -12,7 +12,7 @@ enum StatusIcon {
         let image = switch label {
         case .idle: symbol("gauge.with.dots.needle.33percent", tint)
         case .revoked: symbol("exclamationmark.triangle", tint)
-        case .window(let window, _, _): ring(window.fraction, tint ?? .black)
+        case .window(let window, _, _, _): ring(window.fraction, tint ?? .black)
         }
         image?.isTemplate = tint == nil
         return image

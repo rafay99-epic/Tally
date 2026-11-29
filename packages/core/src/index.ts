@@ -124,24 +124,39 @@ export interface LabelAccount {
   readonly revoked: boolean;
   readonly fiveHour: WindowView | null;
   readonly weekly: WindowView | null;
+  readonly pace: Pace | null;
+  readonly weeklyPace: Pace | null;
 }
 
-/** The menu bar label for a style. `highest` picks across `enabled`; the others use `focused`. */
+const forecastOf = (window: WindowView, pace: Pace | null): "calm" | "willCap" | "atCap" =>
+  window.fraction >= 1 ? "atCap" : pace?._tag === "CapAt" ? "willCap" : "calm";
+
+/**
+ * The menu bar label for a style. `nextCap` picks across `enabled` (revoked accounts never win);
+ * the others use `focused`.
+ */
 export const menuBar = (style: LabelStyle, focused: LabelAccount | null, enabled: ReadonlyArray<LabelAccount> = []): MenuBar => {
   let subject = focused;
-  if (style === "highest") {
-    let best: LabelAccount | null = null;
-    for (const a of enabled) {
-      if (a.revoked || a.fiveHour === null) continue;
-      if (best === null || a.fiveHour.fraction > (best.fiveHour?.fraction ?? -1)) best = a;
-    }
-    subject = best ?? focused;
+  if (style === "nextCap") {
+    const live = enabled.filter((a) => !a.revoked && a.fiveHour !== null);
+    const capAt = (a: LabelAccount) => (a.fiveHour!.fraction >= 1 ? -1 : a.pace?._tag === "CapAt" ? a.pace.at : Infinity);
+    const soonest = live.reduce<LabelAccount | null>((best, a) => (best === null || capAt(a) < capAt(best) ? a : best), null);
+    const highest = live.reduce<LabelAccount | null>((best, a) => (best === null || a.fiveHour!.fraction > best.fiveHour!.fraction ? a : best), null);
+    subject = (soonest !== null && capAt(soonest) !== Infinity ? soonest : highest) ?? focused;
   }
   if (subject === null) return { _tag: "Idle" };
   if (subject.revoked) return { _tag: "Revoked", account: subject.id };
-  const window = style === "weekly" ? subject.weekly : subject.fiveHour;
+  const weekly = style === "weekly";
+  const window = weekly ? subject.weekly : subject.fiveHour;
   if (window === null) return { _tag: "Idle" };
-  return { _tag: "Window", account: subject.id, window, metric: style === "weekly" ? "weekly" : "fiveHour", showText: style !== "ring" };
+  return {
+    _tag: "Window",
+    account: subject.id,
+    window,
+    metric: weekly ? "weekly" : "fiveHour",
+    showText: style !== "ring",
+    forecast: forecastOf(window, weekly ? subject.weeklyPace : subject.pace),
+  };
 };
 
 /** `user_…1234`. Keys too short to hide anything show only the ellipsis. */

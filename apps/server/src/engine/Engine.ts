@@ -329,7 +329,7 @@ export class Engine {
       plan: plan === undefined ? "cached" : (plan.planId ?? "free"),
     });
     this.rollUp(id, reading, today, previousFive);
-    this.checkThreshold(current, reading);
+    this.checkAlert(current, reading);
   }
 
   /** Folds a reading into its account's day, for history, plan fit and the monthly forecast. */
@@ -343,23 +343,27 @@ export class Engine {
     this.deps.store.saveDay(id, totals);
   }
 
-  /** Fires the 5 hour alert once per window when use crosses `settings.alertAt`. */
-  private checkThreshold(account: AccountRow, reading: Reading): void {
-    const at = this.currentSettings.alertAt;
+  /**
+   * Fires the 5 hour alert at most once per window: in `willCap` mode when the forecast says the
+   * window caps before it resets, in `threshold` mode when use crosses `settings.alertAt`.
+   */
+  private checkAlert(account: AccountRow, reading: Reading): void {
+    const { alertMode: mode, alertAt: at } = this.currentSettings;
     const five = reading.fiveHour;
-    if (at === null || five === null || !account.enabled) return;
+    if (mode === "off" || five === null || !account.enabled) return;
     const percent = Math.round(Math.min(five.used / five.cap, 1) * 100);
     // A window is identified by its reset time; without one, by the hour it was first crossed.
     const windowKey = five.resetsAt === null ? `h${Math.floor(reading.at / 3_600_000)}` : `r${Math.round(five.resetsAt / 60_000)}`;
-    if (percent < at) {
+    if (mode === "threshold" && percent < at) {
       // Back under the line (a new window, or the threshold was raised): the next crossing fires again.
-      if (percent < at - 10) this.deps.store.setAlertWindow(account.id, "threshold", null, reading.at);
+      if (percent < at - 10) this.deps.store.setAlertWindow(account.id, mode, null, reading.at);
       return;
     }
-    if (this.deps.store.alertWindow(account.id, "threshold") === windowKey) return;
-    this.deps.store.setAlertWindow(account.id, "threshold", windowKey, reading.at);
-    this.deps.log.info("alerts", "threshold alert", { account: account.id, percent, at });
-    this.emit({ _tag: "AlertFired", account: account.id as AccountId, label: account.label, kind: "threshold", percent, resetsAt: five.resetsAt });
+    if (mode === "willCap" && estimatePace(this.deps.store.samples(account.id, reading.at - SPARK_SPAN), reading.at)?._tag !== "CapAt") return;
+    if (this.deps.store.alertWindow(account.id, mode) === windowKey) return;
+    this.deps.store.setAlertWindow(account.id, mode, windowKey, reading.at);
+    this.deps.log.info("alerts", `${mode} alert`, { account: account.id, percent, at: mode === "threshold" ? at : null });
+    this.emit({ _tag: "AlertFired", account: account.id as AccountId, label: account.label, kind: mode, percent, resetsAt: five.resetsAt });
   }
 
   private softFail(what: string, ctx: Record<string, unknown>, error: unknown): null {

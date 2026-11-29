@@ -117,7 +117,8 @@ public final class UsageStore {
     /// The status item's label for the chosen style.
     public var menuBarLabel: MenuBarLabel {
         switch engine.snapshot?.menuBar {
-        case .window(_, let window, let metric, let showText)?: .window(UsageWindow(window), weekly: metric == "weekly", showText: showText)
+        case .window(_, let window, let metric, let showText, let forecast)?:
+            .window(UsageWindow(window), weekly: metric == "weekly", showText: showText, forecast: .init(rawValue: forecast) ?? .calm)
         case .revoked?: .revoked
         case .idle?, nil: .idle
         }

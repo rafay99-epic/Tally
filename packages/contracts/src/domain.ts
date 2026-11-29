@@ -157,10 +157,10 @@ export type Breakdown = typeof Breakdown.Type;
  * What the menu bar label shows, already chosen per `settings.labelStyle`:
  * - `focused`: the menu bar account's 5 hour ring and %.
  * - `ring`: the same ring, no text.
- * - `highest`: the enabled account with the highest 5 hour use.
+ * - `nextCap`: the account whose 5 hour window caps soonest; if none will, the highest use.
  * - `weekly`: the menu bar account's weekly ring and %.
  */
-export const LabelStyle = Schema.Literals(["focused", "ring", "highest", "weekly"]);
+export const LabelStyle = Schema.Literals(["focused", "ring", "nextCap", "weekly"]);
 export type LabelStyle = typeof LabelStyle.Type;
 
 export const MenuBar = Schema.Union([
@@ -171,22 +171,26 @@ export const MenuBar = Schema.Union([
     window: WindowView,
     metric: Schema.Literals(["fiveHour", "weekly"]),
     showText: Schema.Boolean,
+    /** The template label adds an hourglass for `willCap` and a bolt for `atCap`. */
+    forecast: Schema.Literals(["calm", "willCap", "atCap"]),
   }),
 ]);
 export type MenuBar = typeof MenuBar.Type;
 
 export const RefreshMinutes = Schema.Literals([2, 5, 15]);
 export const LogLevel = Schema.Literals(["info", "debug"]);
-/** Global shortcut presets for opening the panel. The shell registers it. */
-export const Hotkey = Schema.Literals(["off", "optionCommandT", "controlOptionT", "shiftCommandT"]);
-/** 5 hour use that triggers an alert, in percent; null is off. */
-export const AlertAt = Schema.NullOr(Schema.Literals([50, 75, 80, 90, 95]));
+/**
+ * When the 5 hour alert fires: `willCap` when the forecast says the window caps before it resets
+ * (the default once alerts are on), `threshold` when use reaches `alertAt`.
+ */
+export const AlertMode = Schema.Literals(["off", "willCap", "threshold"]);
+export const AlertAt = Schema.Literals([50, 75, 80, 90, 95]);
 
 export const Settings = Schema.Struct({
   refreshMinutes: RefreshMinutes,
   logLevel: LogLevel,
   labelStyle: LabelStyle,
-  hotkey: Hotkey,
+  alertMode: AlertMode,
   alertAt: AlertAt,
   alertRevoked: Schema.Boolean,
 });
@@ -196,7 +200,7 @@ export const SettingsPatch = Schema.Struct({
   refreshMinutes: Schema.optionalKey(RefreshMinutes),
   logLevel: Schema.optionalKey(LogLevel),
   labelStyle: Schema.optionalKey(LabelStyle),
-  hotkey: Schema.optionalKey(Hotkey),
+  alertMode: Schema.optionalKey(AlertMode),
   alertAt: Schema.optionalKey(AlertAt),
   alertRevoked: Schema.optionalKey(Schema.Boolean),
 });
@@ -233,7 +237,7 @@ export const EngineEvent = Schema.Union([
   Schema.TaggedStruct("AlertFired", {
     account: AccountId,
     label: Schema.String,
-    kind: Schema.Literals(["threshold", "revoked"]),
+    kind: Schema.Literals(["willCap", "threshold", "revoked"]),
     percent: Schema.NullOr(Schema.Number),
     resetsAt: Schema.NullOr(Millis),
   }),
