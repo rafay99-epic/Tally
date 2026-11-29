@@ -1,7 +1,8 @@
 import Foundation
 import TallyModels
 
-/// Non-secret app data persisted in `UserDefaults`: the account list (without keys) and settings.
+/// Non-secret app data in `UserDefaults`: the update setting, the import flag, and v0.5's
+/// account list and refresh interval (read once for the import).
 /// Takes a `UserDefaults` so tests can pass a throwaway suite.
 public struct PreferencesStore: @unchecked Sendable {
     private let defaults: UserDefaults

@@ -7,7 +7,6 @@ import { DoctorReport, EngineInfo } from "./engine.ts";
 
 /** The key was refused by Command Code, or couldn't be checked. */
 export class KeyRejected extends Schema.TaggedError<KeyRejected>()("KeyRejected", { problem: Problem }) {}
-/** The same key is already saved for another account. */
 export class DuplicateKey extends Schema.TaggedError<DuplicateKey>()("DuplicateKey", { account: AccountId }) {}
 export class NotFound extends Schema.TaggedError<NotFound>()("NotFound", { account: AccountId }) {}
 /** The OS secret store (Keychain, Credential Manager, Secret Service) refused a read or write. */

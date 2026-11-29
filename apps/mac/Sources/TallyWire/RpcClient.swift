@@ -1,6 +1,5 @@
 import Foundation
 
-/// Why an engine call failed.
 public enum RpcError: Error, Sendable, Equatable {
     /// A typed failure the contract declares, such as `KeyRejected` or `DuplicateKey`. `detail` is
     /// the error object as JSON.
@@ -69,7 +68,6 @@ public actor RpcClient {
 
     // MARK: Calls
 
-    /// A request that answers once.
     public func call<R: Decodable & Sendable>(_ tag: String, _ payload: some Encodable & Sendable = Empty(), as: R.Type = R.self) async throws -> R {
         let data = try await send(tag, payload)
         do {
@@ -79,7 +77,6 @@ public actor RpcClient {
         }
     }
 
-    /// A request whose answer carries nothing.
     public func call(_ tag: String, _ payload: some Encodable & Sendable = Empty()) async throws {
         _ = try await send(tag, payload)
     }

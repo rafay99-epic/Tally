@@ -84,7 +84,6 @@ const asSpend = (s: { cost: number; tokensIn: number; tokensOut: number; request
   requests: s.requests,
 });
 
-/** Runs `work` over `items` with at most `limit` at once. */
 const pool = async <A>(items: ReadonlyArray<A>, limit: number, work: (item: A) => Promise<void>): Promise<void> => {
   const queue = [...items];
   await Promise.all(
@@ -183,7 +182,6 @@ export class Engine {
 
   // MARK: Refresh
 
-  /** Every enabled account whose key is not known to be revoked. */
   async refreshAll(): Promise<void> {
     const ids = this.deps.store
       .accounts()

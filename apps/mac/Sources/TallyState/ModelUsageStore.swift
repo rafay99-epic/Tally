@@ -15,7 +15,6 @@ public final class ModelUsageStore {
     }
 
     public var span: Span = .week
-    public let isScanning = false
     private let engine: EngineStore
 
     public init(engine: EngineStore) {
@@ -40,7 +39,4 @@ public final class ModelUsageStore {
     public var defaultModel: String? { engine.snapshot?.defaultModel }
     /// When the CLI last answered, to explain an empty or old breakdown.
     public var lastTurn: Date? { engine.snapshot?.lastTurn.map(date) }
-
-    /// The engine scans on every refresh; opening the panel already asks it to refresh if stale.
-    public func refresh() async {}
 }

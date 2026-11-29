@@ -7,8 +7,8 @@ public protocol HistoryStoring: Sendable {
     func save(_ history: [UUID: [UsageSample]])
 }
 
-/// The last day of 5 hour readings as one small JSON file in Application Support, per bundle id.
-/// A few kilobytes per account; rewritten after each refresh.
+/// v0.5's last day of 5 hour readings, one small JSON file in Application Support per bundle id.
+/// Read once, for the import into the engine, which keeps history in SQLite now.
 public struct HistoryFile: HistoryStoring {
     private let url: URL
 

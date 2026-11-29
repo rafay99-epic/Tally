@@ -29,7 +29,6 @@ extension Spend {
 }
 
 extension WireAccount {
-    /// The account's last reading, or nil before the first one.
     var usage: Usage? {
         guard let fetchedAt, let monthlyRemaining else { return nil }
         return Usage(

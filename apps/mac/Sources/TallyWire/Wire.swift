@@ -6,7 +6,6 @@ import Foundation
 
 public let protocolVersion = 1
 
-/// Epoch milliseconds as a `Date`.
 public func date(_ ms: Double) -> Date { Date(timeIntervalSince1970: ms / 1000) }
 
 public struct WireProblem: Codable, Hashable, Sendable {

@@ -160,5 +160,4 @@ export class Log {
   }
 }
 
-/** A short random id, for runs and the like. */
 export const shortId = (prefix: string): string => `${prefix}_${crypto.randomUUID().slice(0, 8)}`;

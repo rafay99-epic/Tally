@@ -81,8 +81,6 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
         popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
         popover.contentViewController?.view.window?.makeKey()
         Task { await usage.refreshIfStale() }
-        // Local logs are only read while someone is looking, and only the new lines.
-        Task { await models.refresh() }
     }
 
     /// Settings (or onboarding with no accounts). The window opens before the panel closes, so

@@ -15,7 +15,6 @@ export interface EngineContextShape {
   /** The bearer token clients must send. Rotates on every start. */
   readonly token: string;
   readonly port: number;
-  /** Stops the engine gracefully. */
   readonly shutdown: (reason: string) => void;
 }
 

@@ -1,7 +1,8 @@
 import Foundation
 import Security
 
-/// Where API keys live. `Keychain` is the real one; tests use an in-memory store.
+/// v0.5's key storage, read only for the one-time import (the engine owns keys now).
+/// `Keychain` is the real one; tests use an in-memory store.
 public protocol KeyStoring: Sendable {
     /// Nil when no key is saved. Throws when macOS refuses access, which is not the same as no key.
     func key(for id: UUID) throws -> String?
@@ -17,7 +18,7 @@ public struct KeychainError: Error, Hashable {
     }
 }
 
-/// One generic-password item per account: service = the app's bundle id, account = the account's UUID.
+/// v0.5's items: one generic password per account, service = the app's bundle id, account = its UUID.
 /// Dev and stable builds have different bundle ids, so their keys never mix.
 public struct Keychain: KeyStoring {
     private let service: String
