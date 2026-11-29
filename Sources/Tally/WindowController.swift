@@ -6,10 +6,10 @@ import TallyUI
 /// Opens the onboarding and Settings windows, one of each, reused while open.
 ///
 /// Tally lives in the menu bar, but while one of its windows is open it also shows in the Dock
-/// and the app switcher (⌘-Tab), like other menu bar apps with settings. Closing the last window
-/// takes it out again.
+/// and the app switcher (⌘-Tab), like other menu bar apps with settings. Closing the last window,
+/// About included, takes it out again.
 @MainActor
-final class WindowController: NSObject, NSWindowDelegate {
+final class WindowController: NSObject {
     private let accounts: AccountStore
     private let usage: UsageStore
     private let loginItem: LoginItem
@@ -20,6 +20,10 @@ final class WindowController: NSObject, NSWindowDelegate {
         self.accounts = accounts
         self.usage = usage
         self.loginItem = loginItem
+        super.init()
+        // Every window, not just ours: the About panel is AppKit's and has no delegate we set.
+        NotificationCenter.default.addObserver(self, selector: #selector(windowWillClose(_:)),
+                                               name: NSWindow.willCloseNotification, object: nil)
     }
 
     /// Onboarding when there are no accounts yet, Settings otherwise.
@@ -33,7 +37,7 @@ final class WindowController: NSObject, NSWindowDelegate {
             let view = OnboardingView(accounts: accounts, usage: usage, appIcon: appIcon) { [weak self] in
                 self?.onboarding?.close()
             }
-            onboarding = window("Welcome to Tally", view.environment(usage))
+            onboarding = window("Welcome to \(AppInfo.name)", view.environment(usage))
         }
         present(onboarding)
     }
@@ -44,7 +48,7 @@ final class WindowController: NSObject, NSWindowDelegate {
                 .environment(accounts)
                 .environment(usage)
                 .environment(loginItem)
-            settings = window("Tally Settings", view)
+            settings = window("\(AppInfo.name) Settings", view)
         }
         present(settings)
     }
@@ -64,7 +68,6 @@ final class WindowController: NSObject, NSWindowDelegate {
         window.titleVisibility = .hidden
         window.isMovableByWindowBackground = true
         window.isReleasedWhenClosed = false
-        window.delegate = self
         window.center()
         return window
     }
@@ -76,9 +79,21 @@ final class WindowController: NSObject, NSWindowDelegate {
         window?.makeKeyAndOrderFront(nil)
     }
 
-    func windowWillClose(_ notification: Notification) {
-        let closing = notification.object as? NSWindow
-        let stillOpen = [onboarding, settings].contains { $0 !== closing && $0?.isVisible == true }
-        if !stillOpen { NSApp.setActivationPolicy(.accessory) }
+    /// The last window closing takes Tally out of the Dock and hands focus back to the app the
+    /// user came from, so keystrokes don't land in a menu bar app with nothing on screen.
+    @objc private func windowWillClose(_ notification: Notification) {
+        // The panel and the status item are untitled; sheets close over a window that stays.
+        guard let closing = notification.object as? NSWindow, closing.styleMask.contains(.titled),
+              closing.sheetParent == nil, !NSApp.hasTitledWindow(except: closing) else { return }
+        NSApp.setActivationPolicy(.accessory)
+        NSApp.hide(nil)
+    }
+}
+
+extension NSApplication {
+    /// Whether a titled window (Settings, onboarding, About) other than `closing` is on screen.
+    /// The status item and the usage panel are untitled, so they never count.
+    func hasTitledWindow(except closing: NSWindow? = nil) -> Bool {
+        windows.contains { $0 !== closing && $0.isVisible && $0.styleMask.contains(.titled) }
     }
 }

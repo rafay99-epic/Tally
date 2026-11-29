@@ -2,7 +2,8 @@
 # Builds Tally.app from scratch. Usage: ./build.sh
 #   TALLY_CHANNEL=stable (default) → Tally.app       com.syntaxlabtechnology.tally
 #   TALLY_CHANNEL=dev              → "Tally Dev.app" com.syntaxlabtechnology.tally.dev
-# The channels install side by side with separate settings and Keychain items.
+# The channels install side by side with separate settings and Keychain items. Dev gets its own
+# icon, an orange menu bar ring and a DEV badge, so the two never look alike.
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -15,8 +16,8 @@ fi
 
 CHANNEL="${TALLY_CHANNEL:-stable}"
 case "$CHANNEL" in
-  stable) APP_NAME="Tally";     BUNDLE_ID="com.syntaxlabtechnology.tally" ;;
-  dev)    APP_NAME="Tally Dev"; BUNDLE_ID="com.syntaxlabtechnology.tally.dev" ;;
+  stable) APP_NAME="Tally";     BUNDLE_ID="com.syntaxlabtechnology.tally";     ICON="AppIcon.icns" ;;
+  dev)    APP_NAME="Tally Dev"; BUNDLE_ID="com.syntaxlabtechnology.tally.dev"; ICON="AppIcon-dev.icns" ;;
   *) echo "TALLY_CHANNEL must be 'stable' or 'dev' (got '$CHANNEL')" >&2; exit 1 ;;
 esac
 
@@ -30,12 +31,18 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BINARY" "$APP/Contents/MacOS/Tally"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
 # App icon, rendered by Scripts/make-icon.swift (re-run it to change the design).
-cp Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
+cp "Resources/$ICON" "$APP/Contents/Resources/AppIcon.icns"
 
-# Version is 0.<commit count>, as in Vitals. Dev appends -dev.
+# Version is 0.<commit count>, as in Vitals. Dev appends -dev and stamps branch@sha, which
+# Settings shows, so it is clear which checkout is running.
 PB=/usr/libexec/PlistBuddy
 VERSION="${TALLY_VERSION:-0.$(git rev-list --count HEAD 2>/dev/null || echo 0)}"
-[[ "$CHANNEL" == "dev" ]] && VERSION="$VERSION-dev"
+if [[ "$CHANNEL" == "dev" ]]; then
+  VERSION="$VERSION-dev"
+  BUILD_INFO="$(git rev-parse --abbrev-ref HEAD 2>/dev/null || echo '?')@$(git rev-parse --short HEAD 2>/dev/null || echo '?')"
+  "$PB" -c "Add :TallyBuildInfo string $BUILD_INFO" "$APP/Contents/Info.plist"
+fi
+"$PB" -c "Set :TallyChannel $CHANNEL" "$APP/Contents/Info.plist"
 "$PB" -c "Set :CFBundleShortVersionString $VERSION" "$APP/Contents/Info.plist"
 "$PB" -c "Set :CFBundleVersion $VERSION" "$APP/Contents/Info.plist"
 "$PB" -c "Set :CFBundleIdentifier $BUNDLE_ID" "$APP/Contents/Info.plist"

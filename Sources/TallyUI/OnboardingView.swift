@@ -40,7 +40,10 @@ public struct OnboardingView: View {
             HStack(alignment: .center, spacing: 14) {
                 appIcon.resizable().frame(width: 64, height: 64).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Welcome to Tally").font(.system(size: 22, weight: .bold))
+                    HStack(spacing: 7) {
+                        Text("Welcome to Tally").font(.system(size: 22, weight: .bold))
+                        ChannelBadge()
+                    }
                     Text("Command Code usage for every account, right in your menu bar.")
                         .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }

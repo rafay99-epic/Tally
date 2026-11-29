@@ -9,7 +9,7 @@ import TallyUI
 /// the summary changes. No SwiftUI and nothing animated in the bar: macOS re-renders a status
 /// item on every change, so a moving label costs CPU even with every window closed.
 @MainActor
-final class StatusItemController: NSObject {
+final class StatusItemController: NSObject, NSPopoverDelegate {
     private let accounts: AccountStore
     private let usage: UsageStore
     private let models: ModelUsageStore
@@ -33,20 +33,31 @@ final class StatusItemController: NSObject {
         observeChanges(of: { usage.menuBarSummary }) { [weak self] in self?.render($0) }
     }
 
+    /// Dev builds draw the ring and percentage in orange, so they never pass for the release.
+    private let tint: NSColor? = AppInfo.isDev ? .systemOrange : nil
+
     private func render(_ summary: MenuBarSummary) {
         guard let button = item.button else { return }
-        button.image = StatusIcon.image(for: summary)
+        button.image = StatusIcon.image(for: summary, tint: tint)
         switch summary {
         case .idle:
             button.title = ""
-            button.setAccessibilityLabel("Tally")
+            button.setAccessibilityLabel(AppInfo.name)
         case .revoked:
             button.title = ""
-            button.setAccessibilityLabel("Tally, key revoked")
+            button.setAccessibilityLabel("\(AppInfo.name), key revoked")
         case .fiveHour(let window):
-            button.title = "\(window.percent)%"
-            button.setAccessibilityLabel("Tally, \(window.percent)% of the 5 hour window used")
+            setTitle("\(window.percent)%")
+            button.setAccessibilityLabel("\(AppInfo.name), \(window.percent)% of the 5 hour window used")
         }
+    }
+
+    private func setTitle(_ text: String) {
+        guard let button = item.button else { return }
+        guard let tint else { button.title = text; return }
+        button.attributedTitle = NSAttributedString(string: text, attributes: [
+            .font: button.font ?? .menuBarFont(ofSize: 0), .foregroundColor: tint,
+        ])
     }
 
     @objc private func clicked() {
@@ -63,6 +74,8 @@ final class StatusItemController: NSObject {
     /// so the panel can be checked without clicking.
     func showPanel() {
         guard let button = item.button else { return }
+        // Active, so the main menu's shortcuts (⌘R, ⌘, and ⌘Q) reach the panel.
+        NSApp.activate()
         popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
         popover.contentViewController?.view.window?.makeKey()
         Task { await usage.refreshIfStale() }
@@ -70,12 +83,22 @@ final class StatusItemController: NSObject {
         Task { await models.refresh() }
     }
 
+    /// Settings (or onboarding with no accounts). The window opens before the panel closes, so
+    /// `popoverDidClose` sees it and keeps Tally active.
+    func openSettings() {
+        windows.showSettingsOrOnboarding()
+        if popover.isShown { popover.performClose(nil) }
+    }
+
+    /// Opening the panel activated Tally. With no window of its own open, hand focus back to
+    /// the app that had it, or keystrokes would go nowhere until the next click.
+    func popoverDidClose(_ notification: Notification) {
+        if !NSApp.hasTitledWindow() { NSApp.hide(nil) }
+    }
+
     private func makePopover() -> NSPopover {
         let panel = UsagePanel(
-            openAccounts: { [weak self] in
-                self?.popover.performClose(nil)
-                self?.windows.showSettingsOrOnboarding()
-            },
+            openAccounts: { [weak self] in self?.openSettings() },
             quit: { NSApp.terminate(nil) }
         )
         .environment(accounts)
@@ -86,6 +109,7 @@ final class StatusItemController: NSObject {
         let popover = NSPopover()
         popover.contentViewController = host
         popover.behavior = .transient
+        popover.delegate = self
         return popover
     }
 
@@ -104,7 +128,7 @@ final class StatusItemController: NSObject {
         menu.addItem(action("Check Usage Now", #selector(refresh), key: "r"))
         menu.addItem(action(accounts.accounts.isEmpty ? "Add Account…" : "Settings…", #selector(openAccounts), key: ","))
         menu.addItem(.separator())
-        menu.addItem(NSMenuItem(title: "Quit Tally", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
+        menu.addItem(NSMenuItem(title: "Quit \(AppInfo.name)", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
         // Attach only for this click so a left click keeps opening the panel.
         item.menu = menu
         item.button?.performClick(nil)
@@ -126,6 +150,6 @@ final class StatusItemController: NSObject {
     }
 
     @objc private func openAccounts() {
-        windows.showSettingsOrOnboarding()
+        openSettings()
     }
 }

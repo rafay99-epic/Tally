@@ -54,8 +54,11 @@ public struct UsagePanel: View {
     private func header(now: Date) -> some View {
         HStack(alignment: .top) {
             VStack(alignment: .leading, spacing: 5) {
-                Text("Command Code")
-                    .font(.system(size: 15, weight: .semibold))
+                HStack(spacing: 6) {
+                    Text("Command Code")
+                        .font(.system(size: 15, weight: .semibold))
+                    ChannelBadge()
+                }
                 if !accounts.enabled.isEmpty {
                     HStack(spacing: 5) {
                         Circle().fill(statusTint).frame(width: 6, height: 6)
@@ -131,18 +134,19 @@ public struct UsagePanel: View {
                 Label("Settings", systemImage: "gearshape")
                     .font(.system(size: 12, weight: .medium))
             }
+            .help("Settings (⌘,)")
             Spacer()
             Button { Task { await usage.refresh() } } label: {
                 Image(systemName: "arrow.clockwise").font(.system(size: 12))
             }
             .disabled(usage.isRefreshing || accounts.enabled.isEmpty)
-            .help("Check usage now")
+            .help("Check usage now (⌘R)")
             .accessibilityLabel("Check usage now")
             Button(action: quit) {
                 Image(systemName: "power").font(.system(size: 12))
             }
-            .help("Quit Tally")
-            .accessibilityLabel("Quit Tally")
+            .help("Quit \(AppInfo.name) (⌘Q)")
+            .accessibilityLabel("Quit \(AppInfo.name)")
         }
         .controlSize(.small)
     }

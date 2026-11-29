@@ -1,7 +1,8 @@
 // Renders Tally's app icon and writes Resources/AppIcon.icns.
-// Usage: swift Scripts/make-icon.swift [rings|tally|gauge] [output.png]
+// Usage: swift Scripts/make-icon.swift [tally|dev|rings|gauge] [output.png]
 //   With an output path it writes just that 1024 px PNG (for comparing concepts).
-//   Without one it renders the chosen style (default: tally) into Resources/AppIcon.icns.
+//   Without one it renders the chosen style (default: tally) into Resources/AppIcon.icns,
+//   or Resources/AppIcon-dev.icns for `dev`, the icon `./dev.sh` builds use.
 //
 // Drawn on Apple's macOS icon grid: an 824 pt rounded square centred on a 1024 canvas, so
 // macOS shows it at the same size as system icons instead of shrinking it into a plate.
@@ -60,6 +61,27 @@ func rings() {
 /// Four tally strokes and the crossing fifth, white on a warm gradient.
 func tally() {
     plate(color(0xFF8A4C), color(0xE5397F))
+    marks()
+}
+
+/// The dev build: the same marks on graphite with an orange DEV tag, so it never passes for
+/// the release in the Dock, ⌘-Tab or Finder.
+func dev() {
+    plate(color(0x4A505E), color(0x1F2229))
+    marks()
+    let tag = CGRect(x: 362, y: 128, width: 300, height: 100)
+    color(0xFF8A00).setFill()
+    NSBezierPath(roundedRect: tag, xRadius: 50, yRadius: 50).fill()
+    let label = NSAttributedString(string: "DEV", attributes: [
+        .font: NSFont.systemFont(ofSize: 70, weight: .heavy),
+        .foregroundColor: NSColor.white,
+        .kern: 5,
+    ])
+    let size = label.size()
+    label.draw(at: CGPoint(x: tag.midX - size.width / 2 + 3, y: tag.midY - size.height / 2))
+}
+
+func marks() {
     color(0xFFFFFF).setStroke()
     for i in 0..<4 {
         let x = 330 + CGFloat(i) * 120
@@ -108,6 +130,7 @@ func render(size: CGFloat) -> Data {
     switch style {
     case "rings": rings()
     case "gauge": gauge()
+    case "dev": dev()
     default: tally()
     }
     NSGraphicsContext.restoreGraphicsState()
@@ -128,11 +151,11 @@ if let outputPNG {
     iconutil.executableURL = URL(fileURLWithPath: "/usr/bin/iconutil")
     // Resolved from this script's location, so it works from any directory.
     let output = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-        .appending(path: "Resources/AppIcon.icns")
+        .appending(path: style == "dev" ? "Resources/AppIcon-dev.icns" : "Resources/AppIcon.icns")
     iconutil.arguments = ["-c", "icns", iconset.path, "-o", output.path]
     try iconutil.run()
     iconutil.waitUntilExit()
     try? FileManager.default.removeItem(at: iconset)
     guard iconutil.terminationStatus == 0 else { fatalError("iconutil failed") }
-    print("Wrote Resources/AppIcon.icns (\(style))")
+    print("Wrote \(output.lastPathComponent) (\(style))")
 }
