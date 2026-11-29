@@ -63,8 +63,11 @@ export const installCli = (binary: string | null, rawDir: string = SYSTEM_BIN, h
     try {
       existing = readlinkSync(target);
     } catch (error) {
-      // EINVAL means a real file, not a link: someone else's, so leave it.
-      if ((error as { code?: unknown }).code === "EINVAL") throw new CliInstallFailed({ message: `${target} already exists and isn't a link`, dir, command });
+      // ENOENT: nothing there yet. EINVAL: a real file, someone else's, so leave it. Anything else
+      // (a link loop, no permission) means it can't be checked, so it isn't touched either.
+      const code = (error as { code?: unknown }).code;
+      if (code === "EINVAL") throw new CliInstallFailed({ message: `${target} already exists and isn't a link`, dir, command });
+      if (code !== "ENOENT") throw error;
     }
     if (existing === binary) return target;
     if (existing !== null && !TALLY_HELPER.test(existing)) {

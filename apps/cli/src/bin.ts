@@ -449,6 +449,7 @@ const main = async (): Promise<void> => {
       return withClient((c) =>
         Effect.gen(function* () {
           const [sub, key, value] = args.positional;
+          if (sub !== undefined && sub !== "get" && sub !== "set") return fail(`unknown config command ${sub}. ${CONFIG_HELP}`);
           if (sub === "set") {
             if (key === undefined || value === undefined || !Object.hasOwn(SettingsPatch.fields, key)) return fail(CONFIG_HELP);
             const raw = value === "true" ? true : value === "false" ? false : /^\d+$/.test(value) ? Number(value) : value;
