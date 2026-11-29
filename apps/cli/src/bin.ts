@@ -4,7 +4,7 @@
  * command is a client of a running engine, and starts one in the background if none is running.
  */
 import { spawn } from "node:child_process";
-import { existsSync, readdirSync, readFileSync, statSync, watch } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync, watch, writeSync } from "node:fs";
 import { join } from "node:path";
 
 import type { AccountView, DoctorReport, EngineFile, Snapshot } from "@tally/contracts";
@@ -55,8 +55,9 @@ const data = flag("data-dir") ?? dataDir(channel);
 const out = (line = ""): void => {
   process.stdout.write(`${line}\n`);
 };
+// Synchronous write: `process.exit` right after an async pipe write could cut the message off.
 const fail = (message: string, code = 1): never => {
-  process.stderr.write(`tally: ${message}\n`);
+  writeSync(2, `tally: ${message}\n`);
   return process.exit(code);
 };
 
@@ -72,8 +73,11 @@ const startBackground = async (): Promise<EngineFile> => {
     stdio: "ignore",
     env: process.env,
   });
+  let spawnError: Error | null = null;
+  child.on("error", (error) => (spawnError = error));
   child.unref();
   for (let waited = 0; waited < 10_000; waited += 100) {
+    if (spawnError !== null) return fail(`couldn't start the engine (${cmd}): ${(spawnError as Error).message}`);
     const file = findEngine(channel, data);
     if (file !== null) return file;
     await Bun.sleep(100);
@@ -227,6 +231,7 @@ const logs = async () => {
     .filter(([, l]) => l !== null && keep(l, since))
     .sort(([, a], [, b]) => a!.t.localeCompare(b!.t));
   const limit = Number(flag("lines") ?? (has("follow") ? 20 : 200));
+  if (!Number.isInteger(limit) || limit < 1) return fail(`--lines takes a whole number above 0 (got ${flag("lines")})`);
   for (const [raw] of lines.slice(-limit)) show(raw);
   if (!has("follow")) return;
   const offsets = new Map(files.map((f) => [f, statSync(f).size]));
