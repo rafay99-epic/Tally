@@ -132,7 +132,8 @@ export const TallyRpc = RpcGroup.make(
    * path. Not on Windows yet.
    */
   Rpc.make("cli.install", {
-    payload: { dir: Schema.optionalKey(Schema.NullOr(Schema.String)) },
+    /** Only the two folders the shells offer: the default and the one that needs no admin rights. */
+    payload: { dir: Schema.optionalKey(Schema.NullOr(Schema.Literals(["/usr/local/bin", "~/.local/bin"]))) },
     success: Schema.Struct({ path: Schema.String }),
     error: CliInstallFailed,
   }),
