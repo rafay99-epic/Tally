@@ -47,14 +47,6 @@ private func account(_ id: String, _ state: WidgetData.State = .ready, five: Wid
         #expect(data.rows(.fiveHour).map(\.id) == ["capped", "soon", "later", "calm", "low", "revoked"])
     }
 
-    @Test func `next cap follows the engine's rule`() {
-        #expect(WidgetWriter.nextCap([account("a", five: window(0.9)), account("b", five: window(0.3, capAt: 5))]) == "b")
-        #expect(WidgetWriter.nextCap([account("a", five: window(0.2, capAt: 5)), account("b", five: window(1))]) == "b")
-        // Nothing capping: the highest use, skipping revoked accounts.
-        #expect(WidgetWriter.nextCap([account("a", five: window(0.2)), account("b", five: window(0.88)), account("c", .revoked)]) == "b")
-        #expect(WidgetWriter.nextCap([account("c", .revoked)]) == nil)
-    }
-
     @Test func `refresh timestamps alone don't count as a change`() {
         var a = WidgetData(writtenAt: Date(), status: .live, lastData: Date(), accounts: [account("a", five: window(0.5))])
         var b = a

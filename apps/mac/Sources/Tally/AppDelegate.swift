@@ -17,8 +17,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let history: HistoryStore
     private let widgets: WidgetWriter
     private let loginItem = LoginItem()
+    private let notifications = NotificationPermission()
     private let updater: Updater
-    private lazy var windows = WindowController(accounts: accounts, usage: usage, loginItem: loginItem, updater: updater, history: history)
+    private lazy var windows = WindowController(accounts: accounts, usage: usage, loginItem: loginItem, updater: updater, history: history,
+                                                   notifications: notifications)
     private var statusItem: StatusItemController?
     private lazy var alerts = AlertNotifier(log: engine.log)
     private var sleepObservers: [NSObjectProtocol] = []

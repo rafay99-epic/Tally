@@ -225,6 +225,8 @@ export const Snapshot = Schema.Struct({
   focused: Schema.NullOr(AccountId),
   /** With two or more readable accounts, the one with the most 5 hour room. */
   roomiest: Schema.NullOr(AccountId),
+  /** The account "Next cap" follows, whatever the label style, so widgets and shells agree. */
+  nextCap: Schema.NullOr(AccountId),
   menuBar: MenuBar,
   /** Spent today across enabled accounts, and how many of them reported it. */
   today: Schema.NullOr(Schema.Struct({ cost: Schema.Number, counted: Schema.Number, of: Schema.Number })),

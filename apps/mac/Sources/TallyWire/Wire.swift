@@ -219,6 +219,8 @@ public struct Snapshot: Decodable, Hashable, Sendable {
     public let accounts: [WireAccount]
     public let focused: String?
     public let roomiest: String?
+    /// The account "Next cap" follows, whatever the label style.
+    public let nextCap: String?
     public let menuBar: WireMenuBar
     public let today: WireToday?
     public let models: WireBreakdown

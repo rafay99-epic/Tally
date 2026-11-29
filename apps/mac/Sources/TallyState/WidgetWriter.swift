@@ -92,7 +92,7 @@ public final class WidgetWriter {
         return WidgetData(
             writtenAt: now, status: status, stale: connection != .connected,
             lastData: snapshot.lastRefresh.map(date), accounts: accounts,
-            focused: snapshot.focused, nextCap: nextCap(accounts), today: snapshot.today?.cost
+            focused: snapshot.focused, nextCap: snapshot.nextCap, today: snapshot.today?.cost
         )
     }
 
@@ -121,17 +121,5 @@ public final class WidgetWriter {
             today: a.spend.today?.cost, period: a.spend.period?.cost,
             fetchedAt: a.fetchedAt.map(date)
         )
-    }
-
-    /// The engine's "Next cap" rule (`menuBar` in packages/core): the live account at its cap or
-    /// capping soonest; when none will cap, the highest 5 hour use.
-    nonisolated static func nextCap(_ accounts: [WidgetData.Account]) -> String? {
-        let live = accounts.filter { $0.state != .revoked && $0.fiveHour != nil }
-        func capAt(_ a: WidgetData.Account) -> Double {
-            guard let w = a.fiveHour else { return .infinity }
-            return w.atCap ? -1 : w.capAt?.timeIntervalSince1970 ?? .infinity
-        }
-        if let soonest = live.min(by: { capAt($0) < capAt($1) }), capAt(soonest) != .infinity { return soonest.id }
-        return live.max(by: { ($0.fiveHour?.fraction ?? 0) < ($1.fiveHour?.fraction ?? 0) })?.id
     }
 }

@@ -149,18 +149,24 @@ const forecastOf = (window: WindowView, pace: Pace | null): "calm" | "willCap" |
   window.fraction >= 1 ? "atCap" : pace?._tag === "CapAt" ? "willCap" : "calm";
 
 /**
+ * The account "Next cap" follows: the one at its 5 hour cap or capping soonest; when none will
+ * cap, the highest 5 hour use. Revoked accounts and accounts without a reading never win.
+ */
+export const nextCapAccount = <A extends LabelAccount>(enabled: ReadonlyArray<A>): A | null => {
+  const live = enabled.filter((a) => !a.revoked && a.fiveHour !== null);
+  const capAt = (a: A) => (a.fiveHour!.fraction >= 1 ? -1 : a.pace?._tag === "CapAt" ? a.pace.at : Infinity);
+  const soonest = live.reduce<A | null>((best, a) => (best === null || capAt(a) < capAt(best) ? a : best), null);
+  if (soonest !== null && capAt(soonest) !== Infinity) return soonest;
+  return live.reduce<A | null>((best, a) => (best === null || a.fiveHour!.fraction > best.fiveHour!.fraction ? a : best), null);
+};
+
+/**
  * The menu bar label for a style. `nextCap` picks across `enabled` (revoked accounts never win);
  * the others use `focused`.
  */
 export const menuBar = (style: LabelStyle, focused: LabelAccount | null, enabled: ReadonlyArray<LabelAccount> = []): MenuBar => {
   let subject = focused;
-  if (style === "nextCap") {
-    const live = enabled.filter((a) => !a.revoked && a.fiveHour !== null);
-    const capAt = (a: LabelAccount) => (a.fiveHour!.fraction >= 1 ? -1 : a.pace?._tag === "CapAt" ? a.pace.at : Infinity);
-    const soonest = live.reduce<LabelAccount | null>((best, a) => (best === null || capAt(a) < capAt(best) ? a : best), null);
-    const highest = live.reduce<LabelAccount | null>((best, a) => (best === null || a.fiveHour!.fraction > best.fiveHour!.fraction ? a : best), null);
-    subject = (soonest !== null && capAt(soonest) !== Infinity ? soonest : highest) ?? focused;
-  }
+  if (style === "nextCap") subject = nextCapAccount(enabled) ?? focused;
   if (subject === null) return { _tag: "Idle" };
   if (subject.revoked) return { _tag: "Revoked", account: subject.id };
   const weekly = style === "weekly";

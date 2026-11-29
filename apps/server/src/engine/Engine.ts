@@ -29,6 +29,7 @@ import {
   dailyCsv,
   defaultLabel,
   estimatePace,
+  nextCapAccount,
   keyHint,
   localDay,
   menuBar,
@@ -699,6 +700,7 @@ export class Engine {
     const loginKey = this.deps.cmd.loginKey();
 
     const problemOfFocused = focused?.state._tag === "Failed" || focused?.state._tag === "Stale" ? focused.state.problem : null;
+    const labelAccounts = enabled.map((v) => ({ ...v, revoked: v.state._tag === "Failed" && v.state.problem.kind === "revoked", freshness: freshnessOf(v.state) }));
     return {
       protocol: PROTOCOL_VERSION,
       version: this.deps.version,
@@ -708,10 +710,11 @@ export class Engine {
       accounts: views,
       focused: focused?.id ?? null,
       roomiest: roomiest(rooms),
+      nextCap: nextCapAccount(labelAccounts)?.id ?? null,
       menuBar: menuBar(
         this.currentSettings.labelStyle,
         focused === null ? null : { ...focused, revoked: problemOfFocused?.kind === "revoked", freshness: freshnessOf(focused.state) },
-        enabled.map((v) => ({ ...v, revoked: v.state._tag === "Failed" && v.state.problem.kind === "revoked", freshness: freshnessOf(v.state) })),
+        labelAccounts,
       ),
       today: todayCosts.length === 0 ? null : { cost: todayCosts.reduce((a, b) => a + b, 0), counted: todayCosts.length, of: enabled.length },
       models: { today: summarize(spans.today, "model"), week: summarize(spans.week, "model"), month: summarize(spans.month, "model") },
