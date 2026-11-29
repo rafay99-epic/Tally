@@ -14,6 +14,8 @@ public final class Updater {
         case upToDate
         case available(Release)
         case installing(Release)
+        /// The install failed; the release is still offered so Install can be tried again.
+        case installFailed(Release, String)
         /// On disk, but Tally couldn't restart itself. No more checks until it does: this
         /// process still reports the old version and would offer the same release again.
         case restartNeeded(Release)
@@ -61,9 +63,12 @@ public final class Updater {
         checksAutomatically = prefs.checkForUpdates
     }
 
-    /// The release waiting to be installed, if any.
+    /// The release waiting to be installed, if any, including after a failed attempt.
     public var available: Release? {
-        if case .available(let release) = status { release } else { nil }
+        switch status {
+        case .available(let release), .installFailed(let release, _): release
+        default: nil
+        }
     }
 
     public var isBusy: Bool {
@@ -128,7 +133,7 @@ public final class Updater {
         do {
             try await provider.install(release, replacing: bundle)
         } catch {
-            status = .failed(error.message)
+            status = .installFailed(release, error.message)
             return
         }
         if !relaunch() {

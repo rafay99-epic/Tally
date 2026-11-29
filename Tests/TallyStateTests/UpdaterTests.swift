@@ -79,7 +79,8 @@ actor FakeUpdates: UpdateProviding {
         await feed.set(install: .failure(.untrusted))
         await updater.check()
         await updater.install()
-        #expect(updater.status == .failed(UpdateError.untrusted.message))
+        #expect(updater.status == .installFailed(release, UpdateError.untrusted.message))
+        #expect(updater.available == release) // Install stays offered as a retry
         #expect(relaunches == 0)
 
         await feed.set(install: .success(()))

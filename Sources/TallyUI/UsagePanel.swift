@@ -144,6 +144,19 @@ public struct UsagePanel: View {
             }
             .padding(10)
             .insetCard(fill: 0.4, border: 0.4, cornerRadius: 10)
+        case .installFailed(let release, let message):
+            HStack(spacing: 8) {
+                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                Text(message)
+                    .font(.system(size: 12))
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer()
+                Button("Try Again") { Task { await updater.install() } }
+                    .controlSize(.small)
+                    .accessibilityLabel("Try installing Tally \(release.version) again")
+            }
+            .padding(10)
+            .insetCard(fill: 0.4, border: 0.4, cornerRadius: 10)
         case .installing(let release), .restartNeeded(let release):
             HStack(spacing: 8) {
                 Image(systemName: "arrow.down.circle").foregroundStyle(.secondary)

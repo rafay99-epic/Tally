@@ -190,6 +190,7 @@ public struct SettingsView: View {
         case .upToDate:
             "You're up to date" + (updater.lastChecked.map { ". Checked \($0.formatted(date: .omitted, time: .shortened))." } ?? ".")
         case .available(let release): "Tally \(release.version) is available. Tally restarts to finish installing."
+        case .installFailed(_, let message): message
         case .installing(let release): "Installing \(release.version). Tally will restart in a moment."
         case .restartNeeded(let release): "Tally \(release.version) is installed. Quit Tally and open it again to finish."
         case .failed(let message): message
