@@ -1,0 +1,284 @@
+import Foundation
+
+// Codable mirrors of `packages/contracts` (TypeScript, Effect Schema), the single source of truth.
+// `swift test` decodes the fixtures the server tests write (`packages/contracts/fixtures`), so a
+// contract change this file doesn't follow fails CI. Times are epoch milliseconds.
+
+public let protocolVersion = 1
+
+/// Epoch milliseconds as a `Date`.
+public func date(_ ms: Double) -> Date { Date(timeIntervalSince1970: ms / 1000) }
+
+public struct WireProblem: Codable, Hashable, Sendable {
+    /// revoked, secretStore, offline, server, unreadable
+    public let kind: String
+    public let status: Int?
+
+    public init(kind: String, status: Int?) {
+        self.kind = kind
+        self.status = status
+    }
+}
+
+public struct WireWindow: Codable, Hashable, Sendable {
+    public let used: Double
+    public let cap: Double
+    public let percent: Double
+    public let fraction: Double
+    public let resetsAt: Double?
+}
+
+/// A `{"_tag": ...}` union member's tag, for decoding tagged unions.
+private struct Tag: Decodable { let _tag: String }
+
+public enum WirePace: Decodable, Hashable, Sendable {
+    case capAt(Double)
+    case resetsFirst
+    case idle
+
+    private struct CapAt: Decodable { let at: Double }
+
+    public init(from decoder: any Decoder) throws {
+        switch try Tag(from: decoder)._tag {
+        case "CapAt": self = .capAt(try CapAt(from: decoder).at)
+        case "ResetsFirst": self = .resetsFirst
+        default: self = .idle
+        }
+    }
+}
+
+public enum WireAccountState: Decodable, Hashable, Sendable {
+    case unread
+    case ready
+    case stale(WireProblem)
+    case failed(WireProblem)
+    case disabled
+
+    private struct WithProblem: Decodable { let problem: WireProblem }
+
+    public init(from decoder: any Decoder) throws {
+        switch try Tag(from: decoder)._tag {
+        case "Ready": self = .ready
+        case "Stale": self = .stale(try WithProblem(from: decoder).problem)
+        case "Failed": self = .failed(try WithProblem(from: decoder).problem)
+        case "Disabled": self = .disabled
+        default: self = .unread
+        }
+    }
+}
+
+public struct WirePlan: Codable, Hashable, Sendable {
+    public let id: String
+    public let name: String
+    public let monthlyCredits: Double?
+    public let renewsAt: Double?
+    public let free: Bool
+}
+
+public struct WireSpend: Codable, Hashable, Sendable {
+    public let cost: Double
+    public let tokensIn: Double
+    public let tokensOut: Double
+    public let requests: Double
+}
+
+public struct WireSpendPair: Codable, Hashable, Sendable {
+    public let period: WireSpend?
+    public let today: WireSpend?
+}
+
+public struct WireAccount: Decodable, Hashable, Sendable, Identifiable {
+    public let id: String
+    public let label: String
+    public let enabled: Bool
+    public let keyHint: String
+    public let state: WireAccountState
+    public let fiveHour: WireWindow?
+    public let weekly: WireWindow?
+    public let monthly: WireWindow?
+    public let monthlyRemaining: Double?
+    public let fetchedAt: Double?
+    public let plan: WirePlan?
+    public let spend: WireSpendPair
+    public let spark: [Double]
+    public let pace: WirePace?
+    public let studioUrl: String?
+    public let checking: Bool
+}
+
+public struct WireUsageRow: Codable, Hashable, Sendable, Identifiable {
+    public let id: String
+    public let name: String
+    public let provider: String?
+    public let cost: Double
+    public let tokens: Double
+    public let turns: Double
+    public let cacheHitRate: Double
+    public let costPerTurn: Double
+}
+
+public struct WireBreakdown: Codable, Hashable, Sendable {
+    public let today: [WireUsageRow]
+    public let week: [WireUsageRow]
+    public let month: [WireUsageRow]
+}
+
+public enum WireMenuBar: Decodable, Hashable, Sendable {
+    case idle
+    case revoked(account: String)
+    case window(account: String, window: WireWindow)
+
+    private struct Revoked: Decodable { let account: String }
+    private struct Window: Decodable { let account: String; let window: WireWindow }
+
+    public init(from decoder: any Decoder) throws {
+        switch try Tag(from: decoder)._tag {
+        case "Revoked": self = .revoked(account: try Revoked(from: decoder).account)
+        case "Window":
+            let w = try Window(from: decoder)
+            self = .window(account: w.account, window: w.window)
+        default: self = .idle
+        }
+    }
+}
+
+public struct WireSettings: Codable, Hashable, Sendable {
+    public let refreshMinutes: Int
+    public let logLevel: String
+}
+
+public struct WireToday: Codable, Hashable, Sendable {
+    public let cost: Double
+    public let counted: Int
+    public let of: Int
+}
+
+public struct WireCmdLogin: Codable, Hashable, Sendable {
+    public let available: Bool
+    public let keyHint: String?
+}
+
+public struct Snapshot: Decodable, Hashable, Sendable {
+    public let `protocol`: Int
+    public let version: String
+    public let takenAt: Double
+    public let lastRefresh: Double?
+    public let refreshing: Bool
+    public let accounts: [WireAccount]
+    public let focused: String?
+    public let roomiest: String?
+    public let menuBar: WireMenuBar
+    public let today: WireToday?
+    public let models: WireBreakdown
+    public let projects: WireBreakdown
+    public let lastTurn: Double?
+    public let defaultModel: String?
+    public let settings: WireSettings
+    public let cmdLogin: WireCmdLogin
+}
+
+public struct EngineInfo: Codable, Hashable, Sendable {
+    public let `protocol`: Int
+    public let version: String
+    public let channel: String
+    public let mode: String
+    public let pid: Int
+    public let port: Int
+    public let startedAt: Double
+    public let dataDir: String
+}
+
+/// `<data dir>/engine.json`: how to reach a running engine.
+public struct EngineFile: Codable, Hashable, Sendable {
+    public let pid: Int32
+    public let port: Int
+    public let token: String
+    public let `protocol`: Int
+    public let version: String
+    public let mode: String
+    public let startedAt: Double
+}
+
+public struct DoctorReport: Decodable, Sendable {
+    public struct Account: Decodable, Sendable {
+        public let label: String
+        public let keyHint: String
+        public let enabled: Bool
+        public let state: String
+        public let lastSuccessAt: Double?
+        public let secretReadable: Bool
+    }
+    public struct Paths: Decodable, Sendable {
+        public let data: String
+        public let database: String
+        public let logs: String
+    }
+    public struct Recent: Decodable, Sendable {
+        public let t: String
+        public let src: String
+        public let msg: String
+    }
+    public let info: EngineInfo
+    public let uptimeMs: Double
+    public let paths: Paths
+    public let accounts: [Account]
+    public let recentErrors: [Recent]
+}
+
+public enum EngineEvent: Decodable, Hashable, Sendable {
+    case refreshFailed(account: String, problem: WireProblem)
+    case keyRevoked(account: String)
+    case other(String)
+
+    private struct Failed: Decodable { let account: String; let problem: WireProblem }
+    private struct Revoked: Decodable { let account: String }
+
+    public init(from decoder: any Decoder) throws {
+        switch try Tag(from: decoder)._tag {
+        case "RefreshFailed":
+            let f = try Failed(from: decoder)
+            self = .refreshFailed(account: f.account, problem: f.problem)
+        case "KeyRevoked": self = .keyRevoked(account: try Revoked(from: decoder).account)
+        case let tag: self = .other(tag)
+        }
+    }
+}
+
+/// What `accounts.probe` says about a key before it's saved.
+public struct Probe: Decodable, Sendable {
+    public let keyHint: String
+    public let plan: WirePlan?
+    public let suggestedLabel: String
+    public let duplicateOf: String?
+}
+
+public struct LegacySample: Encodable, Sendable {
+    public let at: Double
+    public let used: Double
+    public let cap: Double
+    public let resetsAt: Double?
+    public init(at: Double, used: Double, cap: Double, resetsAt: Double?) {
+        self.at = at
+        self.used = used
+        self.cap = cap
+        self.resetsAt = resetsAt
+    }
+}
+
+public struct LegacyAccount: Encodable, Sendable {
+    public let id: String
+    public let label: String
+    public let enabled: Bool
+    public let key: String
+    public init(id: String, label: String, enabled: Bool, key: String) {
+        self.id = id
+        self.label = label
+        self.enabled = enabled
+        self.key = key
+    }
+}
+
+public struct ImportResult: Decodable, Sendable {
+    public let imported: Int
+    public let skipped: Int
+}

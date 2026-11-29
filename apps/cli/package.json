@@ -1,0 +1,24 @@
+{
+  "name": "@tally/cli",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "tally": "./src/bin.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "build": "bun build --compile --minify --bytecode --target=bun-darwin-arm64 --define TALLY_VERSION=\\\"${TALLY_VERSION:-0.0.0-dev}\\\" src/bin.ts --outfile dist/tally"
+  },
+  "dependencies": {
+    "effect": "catalog:",
+    "@tally/contracts": "workspace:*",
+    "@tally/core": "workspace:*",
+    "@tally/shared": "workspace:*",
+    "@tally/client-runtime": "workspace:*",
+    "@tally/server": "workspace:*"
+  },
+  "devDependencies": {
+    "typescript": "catalog:",
+    "@types/bun": "catalog:"
+  }
+}

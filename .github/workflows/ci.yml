@@ -32,10 +32,49 @@ jobs:
     runs-on: macos-26
     steps:
       - uses: actions/checkout@v7
-      - name: Swift version
-        run: swift --version
-      - name: Run tests
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - name: Install
+        run: pnpm install --frozen-lockfile
+      - name: Typecheck
+        run: pnpm typecheck
+      - name: Engine and core tests
+        run: pnpm test
+      # The engine tests rewrite the wire fixture; a diff means the contract changed without it.
+      - name: Wire fixture is current
+        run: git diff --exit-code packages/contracts/fixtures
+      - name: App tests
+        working-directory: apps/mac
         run: swift test
+
+  # The engine must stay portable: Windows and Linux shells are planned.
+  engine:
+    name: Engine (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - name: Install
+        run: pnpm install --frozen-lockfile
+      - name: Engine and core tests
+        run: pnpm test
 
   package:
     name: Build DMG
@@ -46,17 +85,27 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0 # the version is the commit count
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - name: Install
+        run: pnpm install --frozen-lockfile
       # Pull requests never get the signing secrets (a fork could read them), so this build is ad-hoc.
       - name: Build app and DMG
         env:
           CODESIGN_IDENTITY: "-"
         run: |
-          ./build.sh
-          ./make-dmg.sh
+          ./apps/mac/build.sh
+          ./apps/mac/make-dmg.sh
       - uses: actions/upload-artifact@v7
         with:
           name: Tally-dmg
-          path: build/Tally.dmg
+          path: apps/mac/build/Tally.dmg
 
   release:
     name: Build and publish release
@@ -72,6 +121,16 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - name: Install
+        run: pnpm install --frozen-lockfile
 
       - name: Compute version
         run: echo "TALLY_VERSION=0.$(git rev-list --count HEAD)" >> "$GITHUB_ENV"
@@ -99,8 +158,8 @@ jobs:
         run: |
           # Without the certificate, sign ad-hoc rather than look for one that isn't there.
           export CODESIGN_IDENTITY="${CODESIGN_IDENTITY:--}"
-          ./build.sh
-          ./make-dmg.sh
+          ./apps/mac/build.sh
+          ./apps/mac/make-dmg.sh
 
       # App Store Connect API key from Envpilot: the .p8 file plus its key and issuer ids.
       - name: Notarize
@@ -110,9 +169,9 @@ jobs:
             echo "::warning::Notarization skipped (needs the Developer ID certificate and the App Store Connect API key from Envpilot). Users will need to right-click Open the first time."
             exit 0
           fi
-          xcrun notarytool submit build/Tally.dmg --key "$KEY" --key-id "$APPLE_API_KEY_ID" \
+          xcrun notarytool submit apps/mac/build/Tally.dmg --key "$KEY" --key-id "$APPLE_API_KEY_ID" \
             --issuer "$APPLE_API_ISSUER_ID" --wait
-          xcrun stapler staple build/Tally.dmg
+          xcrun stapler staple apps/mac/build/Tally.dmg
           echo "NOTARIZED=1" >> "$GITHUB_ENV"
 
       - name: Remove pulled secrets
@@ -135,7 +194,7 @@ jobs:
             echo "::warning::Publishing $TAG as an unsigned prerelease."
           fi
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" build/Tally.dmg --clobber
+            gh release upload "$TAG" apps/mac/build/Tally.dmg --clobber
           else
-            gh release create "$TAG" build/Tally.dmg --title "$TITLE" --generate-notes "${FLAGS[@]}"
+            gh release create "$TAG" apps/mac/build/Tally.dmg --title "$TITLE" --generate-notes "${FLAGS[@]}"
           fi

@@ -1,0 +1,10 @@
+packages:
+  - apps/*
+  - packages/*
+
+# One version of each shared dependency across the repo. Bumped together.
+catalog:
+  effect: 4.1.7
+  "@effect/platform-bun": 4.1.7
+  "@types/bun": 1.4.5
+  typescript: 7.0.2

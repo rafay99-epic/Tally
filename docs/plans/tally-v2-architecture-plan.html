@@ -1,0 +1,596 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tally v2 Architecture</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #000;
+  --fg: #fff;
+  --muted: #a8a8a8;
+  --line: #262626;
+  --line-strong: #3a3a3a;
+  --code-bg: #0c0c0c;
+  --ok: #4ade80;
+  --warn: #fbbf24;
+  --bad: #f87171;
+  --info: #7dd3fc;
+  --sans: "IBM Plex Sans", -apple-system, system-ui, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  --gap: 16px;
+}
+* { box-sizing: border-box; }
+html { background: var(--bg); }
+body {
+  margin: 0; background: var(--bg); color: var(--fg);
+  font: 15px/1.55 var(--sans);
+  -webkit-font-smoothing: antialiased;
+}
+a { color: var(--info); }
+a:focus-visible, summary:focus-visible { outline: 2px solid var(--info); outline-offset: 2px; }
+.wrap { max-width: 1160px; margin: 0 auto; padding: 32px 16px 64px; display: grid; gap: 40px; grid-template-columns: 1fr; }
+@media (min-width: 1000px) { .wrap { grid-template-columns: 200px minmax(0, 1fr); } }
+nav { font-size: 13px; }
+@media (min-width: 1000px) { nav { position: sticky; top: 24px; align-self: start; } }
+nav ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+nav a { color: var(--muted); text-decoration: none; }
+nav a:hover { color: var(--fg); }
+main { min-width: 0; }
+h1 { font-size: 28px; line-height: 1.2; margin: 0 0 8px; font-weight: 600; }
+h2 { font-size: 19px; margin: 48px 0 12px; font-weight: 600; padding-top: 12px; border-top: 1px solid var(--line); }
+h3 { font-size: 15px; margin: 24px 0 8px; font-weight: 600; }
+p { margin: 0 0 12px; max-width: 78ch; }
+ul, ol { margin: 0 0 12px; padding-left: 20px; max-width: 80ch; }
+li { margin: 2px 0; }
+code { font: 13px var(--mono); }
+p code, li code, td code { background: var(--code-bg); border: 1px solid var(--line); padding: 0 4px; border-radius: 3px; }
+pre { background: var(--code-bg); border: 1px solid var(--line); padding: 12px 14px; overflow-x: auto; margin: 0 0 16px; border-radius: 4px; }
+pre code { font-size: 12.5px; line-height: 1.55; }
+.kw { color: #c4b5fd; } .ty { color: #7dd3fc; } .cm { color: #8a8a8a; } .st { color: #86efac; }
+.lede { font-size: 16px; color: var(--fg); max-width: 76ch; }
+.meta { color: var(--muted); font-size: 13px; margin-bottom: 20px; }
+.tbl { overflow-x: auto; margin: 0 0 16px; }
+table { border-collapse: collapse; width: 100%; font-size: 13.5px; }
+th, td { text-align: left; vertical-align: top; padding: 7px 10px 7px 0; border-bottom: 1px solid var(--line); }
+th { font-weight: 600; color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+td:first-child, th:first-child { padding-left: 0; }
+.tag { font: 500 11px var(--mono); letter-spacing: .02em; white-space: nowrap; }
+.t-ok { color: var(--ok); } .t-warn { color: var(--warn); } .t-bad { color: var(--bad); } .t-info { color: var(--info); }
+.opts { display: grid; gap: 0; grid-template-columns: 1fr; border-top: 1px solid var(--line); margin-bottom: 16px; }
+@media (min-width: 760px) { .opts { grid-template-columns: repeat(3, 1fr); } .opts.four { grid-template-columns: repeat(4, 1fr); } }
+.opt { padding: 12px 14px 12px 0; border-bottom: 1px solid var(--line); }
+@media (min-width: 760px) { .opt + .opt { padding-left: 14px; border-left: 1px solid var(--line); } }
+.opt h3 { margin: 0 0 4px; }
+.opt ul { padding-left: 16px; font-size: 13.5px; }
+.opt p { font-size: 13.5px; }
+/* layer diagram */
+.layers { display: grid; gap: 6px; margin: 8px 0 20px; font-size: 13px; }
+.layer { display: grid; grid-template-columns: 1fr; gap: 6px; }
+@media (min-width: 760px) { .layer { grid-template-columns: 120px 1fr; align-items: stretch; } }
+.layer-name { color: var(--muted); font: 500 12px var(--mono); padding-top: 7px; }
+.mods { display: flex; flex-wrap: wrap; gap: 6px; }
+.mod { border: 1px solid var(--line-strong); padding: 5px 9px; font: 12.5px var(--mono); border-radius: 3px; }
+.mod small { display: block; font: 11.5px var(--sans); color: var(--muted); }
+.mod.app { border-color: var(--info); }
+.mod.contract { border-color: var(--ok); }
+.mod.new { border-style: dashed; }
+.legend { font-size: 12px; color: var(--muted); margin: 0 0 16px; display: flex; flex-wrap: wrap; gap: 16px; }
+.sw { display: inline-block; width: 18px; height: 10px; border: 1px solid var(--line-strong); vertical-align: middle; margin-right: 6px; }
+.callout { border-left: 3px solid var(--warn); padding: 4px 0 4px 14px; margin: 0 0 16px; }
+.callout.ok { border-color: var(--ok); }
+.callout p:last-child, .callout ul:last-child { margin-bottom: 0; }
+svg { max-width: 100%; height: auto; display: block; }
+svg text { font-family: var(--mono); font-size: 13px; fill: var(--fg); }
+svg .sub { fill: var(--muted); font-size: 11px; font-family: var(--sans); }
+svg .box { fill: #000; stroke: var(--line-strong); }
+svg .box.core { stroke: var(--fg); }
+svg .box.contract { stroke: var(--ok); }
+svg .box.app { stroke: var(--info); }
+svg .edge { stroke: #6b6b6b; fill: none; stroke-width: 1.3; }
+svg .edge.cmd { stroke: var(--warn); stroke-dasharray: 5 4; }
+.phase { display: grid; grid-template-columns: 1fr; gap: 4px 16px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+@media (min-width: 760px) { .phase { grid-template-columns: 56px 1fr; } }
+.phase-n { font: 600 13px var(--mono); color: var(--muted); padding-top: 2px; }
+.phase h3 { margin: 0 0 4px; }
+.phase p, .phase ul { font-size: 14px; margin-bottom: 6px; }
+.done { color: var(--muted); font-size: 13px; }
+.done b { color: var(--fg); font-weight: 500; }
+footer { margin-top: 56px; padding-top: 12px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12.5px; }
+@media print {
+  :root { --bg: #fff; --fg: #000; --muted: #444; --line: #ccc; --line-strong: #999; --code-bg: #f6f6f6; }
+  nav { display: none; }
+  .wrap { grid-template-columns: 1fr; }
+  svg .box { fill: #fff; }
+  h2 { break-after: avoid; }
+  pre, .phase, tr { break-inside: avoid; }
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+<nav aria-label="Sections">
+  <ol>
+    <li><a href="#why">1. Why restructure</a></li>
+    <li><a href="#constraints">2. Constraints</a></li>
+    <li><a href="#core">3. The core: engine choice</a></li>
+    <li><a href="#tooling">4. Repo tooling</a></li>
+    <li><a href="#layout">5. Module map</a></li>
+    <li><a href="#flow">6. Data flow</a></li>
+    <li><a href="#contracts">7. Contracts</a></li>
+    <li><a href="#features">8. Where features land</a></li>
+    <li><a href="#phases">9. Phases</a></li>
+    <li><a href="#rules">10. Rule changes</a></li>
+    <li><a href="#questions">11. Decisions</a></li>
+    <li><a href="#out">12. Out of scope</a></li>
+  </ol>
+</nav>
+
+<main>
+<h1>Tally v2: modular repo, one engine, many surfaces</h1>
+<p class="meta">Plan for restructuring Tally before the next 12 features. Direction approved 2026-11-29. Nothing here is built yet.</p>
+<p class="lede">Tally becomes one repo with three products (menu bar app, widget, CLI) on top of one headless engine.
+The engine is the only thing that talks to Command Code, the Keychain and the <code>cmd</code> logs. It publishes a
+single versioned <code>Snapshot</code>. Everything else reads that snapshot or sends the engine a command, so a change
+to one surface can't break another.</p>
+
+<h2 id="why">1. Why restructure</h2>
+<p>Tally is already one repo with layered SwiftPM targets (<code>TallyModels → TallyServices → TallyState → TallyUI → Tally</code>).
+That works for one app. It stops working once we add:</p>
+<ul>
+  <li><b>A widget.</b> WidgetKit needs a sandboxed <code>.appex</code> embedded in the app bundle. Plain <code>swift build</code> can't produce one, so <code>build.sh</code> as it stands can't ship it.</li>
+  <li><b>A CLI.</b> A second process has to read the same numbers without holding API keys.</li>
+  <li><b>Policy stuck to the main actor.</b> <code>UsageStore</code> (321 lines) mixes the refresh loop, revoke handling, history, spend and view-facing getters in one <code>@MainActor @Observable</code> class. The widget and CLI can't reuse any of it without dragging SwiftUI-facing state along.</li>
+  <li><b>One UI target.</b> <code>TallyUI</code> holds the design kit and every screen together. Settings (426 lines) and the panel share a module, so a Kit change rebuilds and risks everything.</li>
+</ul>
+<p>So "monorepo" here means one repo, several products, and modules small enough that each one has a single reason to change.</p>
+
+<h2 id="constraints">2. Constraints that stay</h2>
+<ul>
+  <li>Static status item: template <code>NSImage</code> plus text, no SwiftUI or animation in the bar.</li>
+  <li>Keys only in the Keychain. Only the engine reads them. The snapshot, widget and CLI never see a key, only <code>keyHint</code>.</li>
+  <li>No third-party runtime dependencies. A build-time tool to generate the Xcode project is the one exception (section 4).</li>
+  <li>Stable and dev channels stay side by side with separate bundle ids, Keychain items and now app groups.</li>
+  <li>Tests use fakes only. No real Keychain or network.</li>
+  <li>Every phase is a shippable PR. The app keeps working on <code>main</code> the whole way.</li>
+  <li><b>Portable core.</b> The <code>TallyCore</code> package imports Foundation only, so a Linux or Windows host could reuse the engine later. Apple-only pieces (Keychain, login item, the bundle installer) live in a separate <code>TallyPlatformMac</code> package behind protocols the core defines. CI builds <code>TallyCore</code> on Linux to keep it honest.</li>
+</ul>
+
+<h2 id="core">3. The core: where the engine runs</h2>
+<p>You asked for a reading core that works like a server. Three ways to host it:</p>
+<div class="opts">
+  <div class="opt">
+    <h3>A. In-process engine <span class="tag t-ok">CHOSEN</span></h3>
+    <p>A headless <code>TallyEngine</code> actor runs inside Tally.app. It writes <code>snapshot.json</code> to the shared app group container. The widget and CLI read the file.</p>
+    <ul>
+      <li>+ One process, one Keychain identity, no IPC</li>
+      <li>+ Same boundary as a daemon: commands in, snapshot out</li>
+      <li>+ Tally already runs all day as a login item</li>
+      <li>− Widget and CLI data goes stale if Tally is quit</li>
+    </ul>
+    <p>Best when: the menu bar app is always running, which it is.</p>
+  </div>
+  <div class="opt">
+    <h3>B. <code>tallyd</code> LaunchAgent + XPC</h3>
+    <p>The same engine, hosted in a helper registered with <code>SMAppService.agent</code>. The menu bar app becomes a client over XPC.</p>
+    <ul>
+      <li>+ Data stays fresh with the menu bar app quit</li>
+      <li>− Two binaries to sign, update and relaunch together</li>
+      <li>− XPC protocol, connection handling, Keychain access group</li>
+      <li>− Harder to debug and test</li>
+    </ul>
+    <p>Best when: people quit the menu bar app but still want the widget. Can be added later by swapping the host only.</p>
+  </div>
+  <div class="opt">
+    <h3>C. Localhost HTTP server <span class="tag t-bad">REJECTED</span></h3>
+    <p>Engine serves JSON on <code>127.0.0.1:port</code>.</p>
+    <ul>
+      <li>+ Any tool can <code>curl</code> it</li>
+      <li>− Any local process can read every account's usage</li>
+      <li>− Port conflicts, auth tokens, a socket open all day</li>
+      <li>− Widget sandbox needs a network entitlement for it</li>
+    </ul>
+    <p>The snapshot file plus the CLI gives the same reach with none of this.</p>
+  </div>
+</div>
+<div class="callout ok"><p><b>Decided: A.</b> The engine is a small dedicated server inside Tally.app. It starts at launch, keeps checking every account in the background whether or not a window is open, and is the single source for every surface. It sits behind an <code>EngineClient</code> protocol, so B (or a host on another OS) is a new conformance and nothing above it changes.</p></div>
+
+<h2 id="tooling">4. Repo tooling</h2>
+<div class="opts four">
+  <div class="opt">
+    <h3>XcodeGen <span class="tag t-ok">RECOMMENDED</span></h3>
+    <p>One <code>project.yml</code> describes the app, widget and CLI targets. The generated <code>.xcodeproj</code> is gitignored. <code>brew install xcodegen</code> in CI.</p>
+  </div>
+  <div class="opt">
+    <h3>Tuist</h3>
+    <p>Swift manifests, caching, module graph checks. More than three targets need. Worth it only past ~20 modules.</p>
+  </div>
+  <div class="opt">
+    <h3>Committed .xcodeproj</h3>
+    <p>No tool, but the pbxproj conflicts on every parallel branch. Bad fit with several agents working at once.</p>
+  </div>
+  <div class="opt">
+    <h3>Pure SwiftPM <span class="tag t-bad">CAN'T</span></h3>
+    <p>No app extension product type, so no widget. Fine for the packages, not for the app.</p>
+  </div>
+</div>
+<p>Libraries stay as local Swift packages under <code>Packages/</code>, so <code>swift test</code> per package still works with no Xcode project. Only the three products go through XcodeGen.</p>
+
+<h2 id="layout">5. Module map</h2>
+<p>UX and UI are split as you asked. <b>UX</b> (Features) is what a screen does: which numbers it shows, what a button triggers, formatted strings like "runs out at 16:40". <b>UI</b> is how it looks. Each layer imports only the layers below it.</p>
+<div class="legend">
+  <span><span class="sw" style="border-color:var(--info)"></span>product</span>
+  <span><span class="sw" style="border-color:var(--ok)"></span>shared contract</span>
+  <span><span class="sw" style="border-style:dashed"></span>new module</span>
+</div>
+<div class="layers" role="img" aria-label="Layer diagram from products down to models">
+  <div class="layer"><div class="layer-name">Apps/</div><div class="mods">
+    <div class="mod app">Tally.app<small>status item, popover, windows, hotkey, URL scheme, alerts delivery</small></div>
+    <div class="mod app new">TallyWidget.appex<small>WidgetKit, reads snapshot only</small></div>
+    <div class="mod app new">tally<small>CLI, reads snapshot, opens URLs</small></div>
+  </div></div>
+  <div class="layer"><div class="layer-name">TallyUI</div><div class="mods">
+    <div class="mod new">TallyDesign<small>Kit, Style, Meter, Ring, Sparkline, BarChart</small></div>
+    <div class="mod">PanelUI</div><div class="mod">ModelsUI</div><div class="mod new">HistoryUI</div>
+    <div class="mod">SettingsUI</div><div class="mod">OnboardingUI</div><div class="mod new">WidgetUI</div>
+  </div></div>
+  <div class="layer"><div class="layer-name">TallyFeatures</div><div class="mods">
+    <div class="mod">PanelFeature</div><div class="mod">ModelsFeature</div><div class="mod new">HistoryFeature</div>
+    <div class="mod">AccountsFeature<small>KeyFlow, onboarding</small></div><div class="mod">SettingsFeature</div><div class="mod">UpdatesFeature</div>
+  </div></div>
+  <div class="layer"><div class="layer-name">TallyCore</div><div class="mods">
+    <div class="mod new">TallyEngine<small>actor: refresh loop, revoke policy, history, rollups, alert rules</small></div>
+  </div></div>
+  <div class="layer"><div class="layer-name">TallyCore</div><div class="mods">
+    <div class="mod new">TallyAPI<small>CommandCodeAPI, decoders</small></div>
+    <div class="mod new">TallyLogs<small>CLILogScanner</small></div>
+    <div class="mod new">TallyStorage<small>prefs, history, rollups, CLILogin, KeyStoring protocol</small></div>
+    <div class="mod new">TallyUpdates<small>GitHubUpdates, Updater, Installing protocol</small></div>
+    <div class="mod contract new">TallySnapshot<small>Snapshot type + read/write</small></div>
+  </div></div>
+  <div class="layer"><div class="layer-name">PlatformMac</div><div class="mods">
+    <div class="mod new">TallyPlatformMac<small>Keychain, LoginItem (SMAppService), bundle installer. Only the app links it.</small></div>
+  </div></div>
+  <div class="layer"><div class="layer-name">TallyCore</div><div class="mods">
+    <div class="mod">TallyModels<small>pure values, Pace, Forecast, PlanFit, CSV</small></div>
+    <div class="mod new">TallyTesting<small>FakeAPI, MemoryKeys, fixtures (tests only)</small></div>
+  </div></div>
+</div>
+
+<h3>Tree</h3>
+<pre><code>Tally/
+├── project.yml                 <span class="cm"># XcodeGen: Tally.app, TallyWidget.appex, tally</span>
+├── Apps/
+│   ├── MenuBar/                <span class="cm"># today's Sources/Tally, plus hotkey, URL scheme, alerts</span>
+│   ├── Widget/                 <span class="cm"># TimelineProvider + widget bundle, ~100 lines</span>
+│   └── CLI/                    <span class="cm"># tally status | watch | export | open</span>
+├── Packages/
+│   ├── TallyCore/              <span class="cm"># Package.swift, Foundation only, builds on Linux</span>
+│   │   ├── Sources/{TallyModels,TallySnapshot,TallyAPI,TallyLogs,TallyStorage,TallyUpdates,TallyEngine,TallyTesting}
+│   │   └── Tests/{ModelsTests,APITests,LogsTests,EngineTests,UpdatesTests}
+│   ├── TallyPlatformMac/       <span class="cm"># Keychain, LoginItem, installer: Apple-only adapters</span>
+│   ├── TallyFeatures/          <span class="cm"># @Observable @MainActor models, no views</span>
+│   │   ├── Sources/{PanelFeature,ModelsFeature,HistoryFeature,AccountsFeature,SettingsFeature,UpdatesFeature}
+│   │   └── Tests/…
+│   └── TallyUI/                <span class="cm"># SwiftUI views only</span>
+│       └── Sources/{TallyDesign,PanelUI,ModelsUI,HistoryUI,SettingsUI,OnboardingUI,WidgetUI}
+├── Resources/                  <span class="cm"># icons, Info.plist, entitlements per product</span>
+├── Scripts/                    <span class="cm"># build.sh, dev.sh, make-dmg.sh, make-icon.swift</span>
+└── docs/plans/</code></pre>
+
+<h3>Dependency rules</h3>
+<div class="tbl"><table>
+  <thead><tr><th>Module</th><th>May import</th><th>Never imports</th></tr></thead>
+  <tbody>
+    <tr><td><code>TallyModels</code></td><td>Foundation</td><td>everything else</td></tr>
+    <tr><td><code>TallySnapshot</code></td><td>Models</td><td>Keychain, network, UI</td></tr>
+    <tr><td><code>TallyAPI</code> <code>TallyLogs</code> <code>TallyStorage</code> <code>TallyUpdates</code></td><td>Models</td><td>each other, UI</td></tr>
+    <tr><td><code>TallyEngine</code></td><td>Models, Snapshot, API, Logs, Storage, Updates</td><td>SwiftUI, AppKit, Security, any Apple-only framework</td></tr>
+    <tr><td><code>TallyPlatformMac</code></td><td>Core protocols, Security, ServiceManagement</td><td>Engine internals, Features, UI</td></tr>
+    <tr><td><code>*Feature</code></td><td>Models, Snapshot, <code>EngineClient</code> protocol, other Core protocols</td><td>live services, SwiftUI views, other Features</td></tr>
+    <tr><td><code>TallyDesign</code></td><td>SwiftUI, Models</td><td>Features, Core services</td></tr>
+    <tr><td><code>*UI</code></td><td>TallyDesign, its own Feature</td><td>other Features, Core services</td></tr>
+    <tr><td><code>WidgetUI</code></td><td>TallyDesign, Snapshot</td><td>Features, Engine</td></tr>
+    <tr><td>Tally.app</td><td>everything; the only place live services are built</td><td>n/a</td></tr>
+    <tr><td>TallyWidget, tally CLI</td><td>Snapshot (+ WidgetUI for the widget)</td><td>Engine, Storage, Keychain</td></tr>
+  </tbody>
+</table></div>
+<p>SwiftPM already refuses an import that isn't a declared dependency. The Linux build of <code>TallyCore</code> in CI is the second guard: an Apple-only import there fails the build.</p>
+
+<h2 id="flow">6. Data flow</h2>
+<svg viewBox="0 0 960 400" role="img" aria-labelledby="flowTitle">
+  <title id="flowTitle">Sources feed the engine, the engine publishes a snapshot, surfaces read it and send commands back</title>
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#6b6b6b"/></marker>
+    <marker id="arrW" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#fbbf24"/></marker>
+  </defs>
+  <!-- sources -->
+  <rect class="box" x="10" y="40" width="200" height="52" rx="4"/>
+  <text x="24" y="63">Command Code API</text><text class="sub" x="24" y="81">credits, summary, plan</text>
+  <rect class="box" x="10" y="120" width="200" height="52" rx="4"/>
+  <text x="24" y="143">~/.commandcode logs</text><text class="sub" x="24" y="161">turns, model, project</text>
+  <rect class="box" x="10" y="200" width="200" height="52" rx="4"/>
+  <text x="24" y="223">Keychain</text><text class="sub" x="24" y="241">API keys, engine only</text>
+  <!-- engine -->
+  <rect class="box core" x="290" y="100" width="180" height="92" rx="4"/>
+  <text x="306" y="128">TallyEngine</text>
+  <text class="sub" x="306" y="148">actor, owns policy</text>
+  <text class="sub" x="306" y="164">history + 90 day rollups</text>
+  <text class="sub" x="306" y="180">alert rules</text>
+  <path class="edge" d="M210 66 C 250 66, 250 125, 288 125" marker-end="url(#arr)"/>
+  <path class="edge" d="M210 146 L288 146" marker-end="url(#arr)"/>
+  <path class="edge" d="M210 226 C 250 226, 250 168, 288 168" marker-end="url(#arr)"/>
+  <!-- snapshot -->
+  <rect class="box contract" x="540" y="110" width="160" height="72" rx="4"/>
+  <text x="556" y="138">Snapshot v1</text>
+  <text class="sub" x="556" y="156">in memory stream</text>
+  <text class="sub" x="556" y="172">+ snapshot.json</text>
+  <path class="edge" d="M470 146 L538 146" marker-end="url(#arr)"/>
+  <!-- surfaces -->
+  <rect class="box app" x="770" y="20" width="180" height="52" rx="4"/>
+  <text x="784" y="43">Menu bar label</text><text class="sub" x="784" y="61">StatusItemController</text>
+  <rect class="box app" x="770" y="92" width="180" height="52" rx="4"/>
+  <text x="784" y="115">Panel, Settings</text><text class="sub" x="784" y="133">Features → UI</text>
+  <rect class="box app" x="770" y="164" width="180" height="52" rx="4"/>
+  <text x="784" y="187">Widget</text><text class="sub" x="784" y="205">reads the file</text>
+  <rect class="box app" x="770" y="236" width="180" height="52" rx="4"/>
+  <text x="784" y="259">tally CLI</text><text class="sub" x="784" y="277">reads the file</text>
+  <path class="edge" d="M700 130 C 735 130, 735 46, 768 46" marker-end="url(#arr)"/>
+  <path class="edge" d="M700 140 C 735 140, 735 118, 768 118" marker-end="url(#arr)"/>
+  <path class="edge" d="M700 156 C 735 156, 735 190, 768 190" marker-end="url(#arr)"/>
+  <path class="edge" d="M700 168 C 735 168, 735 262, 768 262" marker-end="url(#arr)"/>
+  <!-- commands back -->
+  <path class="edge cmd" d="M860 146 L860 150 C 860 330, 380 330, 380 194" marker-end="url(#arrW)"/>
+  <path class="edge cmd" d="M860 288 L860 330" />
+  <text class="sub" x="470" y="350" style="fill:#fbbf24">EngineCommand (refresh, recheck, add key…)</text>
+  <text class="sub" x="470" y="368" style="fill:#fbbf24">CLI sends tally://refresh, the app turns it into a command</text>
+</svg>
+<p>One direction for data, one for intent. Surfaces never call services and never mutate state. The widget is told to reload with <code>WidgetCenter.reloadAllTimelines()</code> only when the menu bar summary changes, the same trigger the status item uses now.</p>
+
+<h2 id="contracts">7. Contracts</h2>
+<h3>Snapshot: the only shared data</h3>
+<pre><code><span class="cm">/// Everything a surface may show. Versioned and Codable so the widget and CLI read it from
+/// the app group container. Holds no keys.</span>
+<span class="kw">public struct</span> <span class="ty">Snapshot</span>: <span class="ty">Codable</span>, <span class="ty">Sendable</span>, <span class="ty">Equatable</span> {
+    <span class="kw">public static let</span> currentSchema = <span class="st">1</span>
+    <span class="kw">public var</span> schema = currentSchema
+    <span class="kw">public var</span> takenAt: <span class="ty">Date</span>
+    <span class="kw">public var</span> focused: <span class="ty">UUID</span>?
+    <span class="kw">public var</span> accounts: [<span class="ty">AccountSnapshot</span>]
+    <span class="kw">public var</span> models: [<span class="ty">ModelSpend</span>]      <span class="cm">// machine-wide, from cmd logs</span>
+    <span class="kw">public var</span> projects: [<span class="ty">ProjectSpend</span>]  <span class="cm">// machine-wide, from cmd logs</span>
+}
+
+<span class="kw">public struct</span> <span class="ty">AccountSnapshot</span>: <span class="ty">Codable</span>, <span class="ty">Sendable</span>, <span class="ty">Equatable</span>, <span class="ty">Identifiable</span> {
+    <span class="kw">public let</span> id: <span class="ty">UUID</span>
+    <span class="kw">public var</span> name: <span class="ty">String</span>
+    <span class="kw">public var</span> keyHint: <span class="ty">String</span>
+    <span class="kw">public var</span> status: <span class="ty">AccountStatus</span>     <span class="cm">// ready, stale(error), failed(error), disabled</span>
+    <span class="kw">public var</span> usage: <span class="ty">Usage</span>?
+    <span class="kw">public var</span> plan: <span class="ty">PlanInfo</span>?
+    <span class="kw">public var</span> spend: <span class="ty">AccountSpend</span>
+    <span class="kw">public var</span> samples: [<span class="ty">UsageSample</span>]   <span class="cm">// last 24 h of the 5 hour window</span>
+    <span class="kw">public var</span> days: [<span class="ty">DailyRollup</span>]      <span class="cm">// last 90 days</span>
+}</code></pre>
+<p>Readers ignore a snapshot with a newer <code>schema</code> than they know and show "Update Tally". Writes are atomic (<code>Data.write(options: .atomic)</code>), debounced to at most one per refresh.</p>
+
+<h3>EngineClient: the only way in</h3>
+<pre><code><span class="kw">public enum</span> <span class="ty">EngineCommand</span>: <span class="ty">Sendable</span> {
+    <span class="kw">case</span> refresh, refreshIfStale, sleep, wake
+    <span class="kw">case</span> recheck(<span class="ty">UUID</span>)
+    <span class="kw">case</span> add(name: <span class="ty">String</span>, key: <span class="ty">String</span>, seed: <span class="ty">Probe</span>?)
+    <span class="kw">case</span> replaceKey(<span class="ty">UUID</span>, key: <span class="ty">String</span>)
+    <span class="kw">case</span> rename(<span class="ty">UUID</span>, <span class="ty">String</span>), setEnabled(<span class="ty">UUID</span>, <span class="ty">Bool</span>), remove(<span class="ty">UUID</span>)
+    <span class="kw">case</span> move(from: <span class="ty">IndexSet</span>, to: <span class="ty">Int</span>), focus(<span class="ty">UUID</span>)
+    <span class="kw">case</span> setRefreshMinutes(<span class="ty">Int</span>)
+}
+
+<span class="cm">/// In-process today (`LocalEngine` wraps the actor). An XPC client can conform later.</span>
+<span class="kw">public protocol</span> <span class="ty">EngineClient</span>: <span class="ty">Sendable</span> {
+    <span class="kw">var</span> snapshots: <span class="ty">AsyncStream</span>&lt;<span class="ty">Snapshot</span>&gt; { <span class="kw">get</span> }
+    <span class="kw">func</span> send(<span class="kw">_</span> command: <span class="ty">EngineCommand</span>) <span class="kw">async</span>
+    <span class="kw">func</span> probe(key: <span class="ty">String</span>) <span class="kw">async throws</span>(<span class="ty">FetchError</span>) -&gt; <span class="ty">Probe</span>
+}</code></pre>
+<p>Features hold an <code>any EngineClient</code>, subscribe to <code>snapshots</code>, and derive presentation. Feature tests use a <code>FakeEngine</code> that emits hand-built snapshots, so they test copy and logic without the refresh loop. Engine tests use <code>FakeAPI</code> and <code>MemoryKeys</code> as today.</p>
+
+<h3>project.yml (sketch)</h3>
+<pre><code>name: Tally
+options: { deploymentTarget: { macOS: "15.0" } }
+packages:
+  TallyCore:        { path: Packages/TallyCore }
+  TallyPlatformMac: { path: Packages/TallyPlatformMac }
+  TallyFeatures:    { path: Packages/TallyFeatures }
+  TallyUI:          { path: Packages/TallyUI }
+targets:
+  Tally:
+    type: application
+    platform: macOS
+    sources: [Apps/MenuBar]
+    entitlements: { path: Resources/Tally.entitlements }    <span class="cm"># app group</span>
+    dependencies:
+      - package: TallyCore
+        products: [TallyEngine, TallyStorage, TallyAPI, TallyLogs, TallyUpdates]
+      - package: TallyPlatformMac
+      - package: TallyUI
+        products: [PanelUI, ModelsUI, HistoryUI, SettingsUI, OnboardingUI]
+      - target: TallyWidget                                 <span class="cm"># embedded in Contents/PlugIns</span>
+      - target: tally
+        copy: { destination: executables }                  <span class="cm"># Contents/MacOS/tally</span>
+  TallyWidget:
+    type: app-extension
+    platform: macOS
+    sources: [Apps/Widget]
+    entitlements: { path: Resources/TallyWidget.entitlements } <span class="cm"># sandbox + app group, read only</span>
+    dependencies:
+      - package: TallyCore
+        products: [TallySnapshot]
+      - package: TallyUI
+        products: [WidgetUI]
+  tally:
+    type: tool
+    platform: macOS
+    sources: [Apps/CLI]
+    dependencies:
+      - package: TallyCore
+        products: [TallySnapshot]</code></pre>
+<p>App group id: <code>MGH5K382YN.com.syntaxlabtechnology.tally</code> (stable) and <code>….tally.dev</code> (dev). The team-prefixed form works with Developer ID signing without a provisioning profile; phase 0 proves it before anything moves.</p>
+
+<h2 id="features">8. Where each feature lands</h2>
+<p>With the split done, most features touch one Feature module, one UI module and maybe a pure function in Models. None of them touch the app shell except 4, 5, 10 and 12.</p>
+<div class="tbl"><table>
+  <thead><tr><th>#</th><th>Feature</th><th>Core</th><th>UX</th><th>UI / App</th><th>Phase</th></tr></thead>
+  <tbody>
+    <tr><td>1</td><td>Spend per project</td><td><code>Turn.project</code> in TallyLogs, <code>ProjectSpend</code> in engine</td><td>ModelsFeature</td><td>ModelsUI</td><td>4</td></tr>
+    <tr><td>2</td><td>Runs out at / resets at</td><td><code>Forecast</code> in Models (from <code>Pace</code>)</td><td>PanelFeature formats it</td><td>PanelUI</td><td>4</td></tr>
+    <tr><td>3</td><td>Cache hit rate, $/request</td><td><code>ModelSpend</code> fields</td><td>ModelsFeature</td><td>ModelsUI</td><td>4</td></tr>
+    <tr><td>4</td><td>Menu bar label styles</td><td><code>LabelStyle</code> enum, pref</td><td>SettingsFeature</td><td>SettingsUI, StatusItemController</td><td>4</td></tr>
+    <tr><td>5</td><td>Global hotkey</td><td>pref</td><td>SettingsFeature</td><td>App: Carbon <code>RegisterEventHotKey</code>, preset shortcuts</td><td>4</td></tr>
+    <tr><td>6</td><td>90 day history + chart</td><td><code>DailyRollup</code>, <code>RollupFile</code>, engine rolls up each reading</td><td>HistoryFeature</td><td>HistoryUI (Swift Charts, animations off)</td><td>5</td></tr>
+    <tr><td>7</td><td>Plan fit hint</td><td><code>PlanFit</code> pure function over rollups</td><td>HistoryFeature</td><td>HistoryUI</td><td>5</td></tr>
+    <tr><td>8</td><td>Export / copy summary</td><td>CSV builder in Models</td><td>HistoryFeature</td><td>App: save panel, pasteboard; CLI <code>export</code></td><td>5</td></tr>
+    <tr><td>9</td><td>Widgets: small, medium, large</td><td>TallySnapshot</td><td>none</td><td>WidgetUI, TallyWidget.appex</td><td>6</td></tr>
+    <tr><td>10</td><td>Threshold alerts</td><td><code>AlertRule</code> crossings with hysteresis, in engine</td><td>SettingsFeature toggles</td><td>App delivers via <code>UNUserNotificationCenter</code></td><td>8</td></tr>
+    <tr><td>11</td><td>Switch helper</td><td>none</td><td>AccountsFeature</td><td>"Copy key for cmd" in panel</td><td>8</td></tr>
+    <tr><td>12</td><td>CLI + URL scheme</td><td>TallySnapshot</td><td>none</td><td><code>tally://</code> handler in app, Apps/CLI</td><td>7</td></tr>
+  </tbody>
+</table></div>
+
+<h2 id="phases">9. Phases</h2>
+<p>Each phase is one PR (phase 4 may be two). Council review, ReviewPilot 5/5 and a release per merge as usual. UI phases start with HTML mocks and wait for a pick.</p>
+
+<div class="phase"><div class="phase-n">P0</div><div>
+  <h3>Spike: widget + app group under Developer ID</h3>
+  <p>Throwaway branch. XcodeGen project with a stub app and a stub widget that reads a file from the team-prefixed group container. Sign, notarize, install, add the widget.</p>
+  <p class="done"><b>Done when</b> a notarized build shows the stub widget with a value the app wrote, on macOS 15 and 26, with no "access data from other apps" prompt. If this fails, the plan changes before any file moves.</p>
+</div></div>
+
+<div class="phase"><div class="phase-n">P1</div><div>
+  <h3>Repo layout, no behavior change</h3>
+  <ul>
+    <li>Move <code>Sources/</code> into <code>Packages/TallyCore</code>, <code>TallyPlatformMac</code>, <code>TallyFeatures</code>, <code>TallyUI</code> and <code>Apps/MenuBar</code>, keeping today's types. Split <code>TallyServices</code> into API, Logs, Storage, Updates; Keychain, LoginItem and the installer go to <code>TallyPlatformMac</code>. Pull fakes into <code>TallyTesting</code>.</li>
+    <li>Add <code>project.yml</code>. <code>build.sh</code>, <code>dev.sh</code>, <code>make-dmg.sh</code> switch to <code>xcodebuild</code>; channels, signing and versioning unchanged.</li>
+    <li>CI: <code>swift test</code> per package, XcodeGen + <code>xcodebuild</code> for the DMG, and a Linux job that builds and tests <code>TallyCore</code>.</li>
+  </ul>
+  <p class="done"><b>Done when</b> the DMG from CI is the same app as today, all tests pass, and the updater moves an installed v0.N to the new build.</p>
+</div></div>
+
+<div class="phase"><div class="phase-n">P2</div><div>
+  <h3>Engine and snapshot</h3>
+  <ul>
+    <li><code>TallyEngine</code> actor takes over the policy in <code>UsageStore</code> and <code>AccountStore</code>: refresh loop, revoke skip, stale handling, subscription TTL, generations, history writes, account CRUD.</li>
+    <li><code>ModelUsageStore</code>'s aggregation moves into the engine; the panel-open trigger becomes <code>.refreshIfStale</code>.</li>
+    <li><code>TallySnapshot</code> writes <code>snapshot.json</code> to the group container.</li>
+    <li>The old stores become thin Features that read snapshots. Port <code>UsageStoreTests</code> and <code>AccountFlowTests</code> to <code>EngineTests</code>.</li>
+  </ul>
+  <p class="done"><b>Done when</b> the panel, menu bar and Settings behave exactly as before, and <code>snapshot.json</code> updates on each refresh without a key in it (test asserts this).</p>
+</div></div>
+
+<div class="phase"><div class="phase-n">P3</div><div>
+  <h3>UX / UI split</h3>
+  <ul>
+    <li>Extract <code>TallyDesign</code> (Kit, Style, Meter, Sparkline) and split <code>TallyUI</code> into per-screen targets.</li>
+    <li>Move formatting and derived values out of views into the matching Feature, with tests. <code>SettingsView</code> (426 lines) splits into sections.</li>
+  </ul>
+  <p class="done"><b>Done when</b> no view does arithmetic or date math, and a change to <code>ModelsUI</code> doesn't rebuild <code>SettingsUI</code>.</p>
+</div></div>
+
+<div class="phase"><div class="phase-n">P4</div><div>
+  <h3>Quick wins: features 1 to 5</h3>
+  <p>Mocks first for the panel changes (project spend, forecast line, cache readout) and the label style picker. Then build. 1 to 3 and 4 to 5 can be separate PRs.</p>
+  <p class="done"><b>Done when</b> each has Feature tests for its copy and edge cases (no history yet, cap already hit, zero turns).</p>
+</div></div>
+
+<div class="phase"><div class="phase-n">P5</div><div>
+  <h3>History, plan fit, export: features 6 to 8</h3>
+  <p>Engine rolls each reading into a <code>DailyRollup</code> (spend, peak 5 h %, requests, cap hits) kept 90 days. Backfill the first 35 days of spend from the <code>cmd</code> logs the scanner already keeps.</p>
+  <p class="done"><b>Done when</b> <code>PlanFit</code> has table tests for "never above 40% weekly" and "hit the 5 h cap N times", and CSV round-trips.</p>
+</div></div>
+
+<div class="phase"><div class="phase-n">P6</div><div>
+  <h3>Widgets: feature 9</h3>
+  <p>Three sizes, each configurable through <code>AppIntentConfiguration</code> (account, metric, view):</p>
+  <ul>
+    <li><b>Small:</b> one account's ring and %, for the 5 hour, weekly or monthly window.</li>
+    <li><b>Medium:</b> every account's three meters, or one account with its 24 h sparkline and "runs out at".</li>
+    <li><b>Large:</b> the 7 or 30 day chart, spend today and this period, and top models or projects.</li>
+  </ul>
+  <p>Every view reuses data already in the snapshot. Mocks of all three sizes first, then a pick.</p>
+  <p class="done"><b>Done when</b> the widget updates within one refresh of the menu bar and shows "Open Tally" when the snapshot is older than 30 minutes.</p>
+</div></div>
+
+<div class="phase"><div class="phase-n">P7</div><div>
+  <h3>CLI and URL scheme: feature 12</h3>
+  <pre><code>tally status            <span class="cm"># one line per account, for prompts and tmux</span>
+tally status --json     <span class="cm"># the snapshot, for scripts and agents</span>
+tally watch             <span class="cm"># reprint on change</span>
+tally export --days 30  <span class="cm"># CSV</span>
+tally refresh           <span class="cm"># open -g tally://refresh</span></code></pre>
+  <p>Settings gets "Install command line tool", which symlinks <code>Contents/MacOS/tally</code> into <code>~/.local/bin</code> (no admin prompt).</p>
+  <p class="done"><b>Done when</b> <code>tally status --json | jq</code> works with Tally running and prints a clear error with it quit.</p>
+</div></div>
+
+<div class="phase"><div class="phase-n">P8</div><div>
+  <h3>Alerts and switch helper: features 10, 11</h3>
+  <p>Needs the rule change in section 10. Two alerts only: a window crosses your threshold (default 80%, once per window) and a key gets revoked. The switch helper copies the roomiest account's key or an env snippet; Tally still never writes <code>auth.json</code>.</p>
+  <p class="done"><b>Done when</b> alert rules have crossing tests (no repeat after a dip to 79% and back) and the notification permission is asked only when an alert is turned on.</p>
+</div></div>
+
+<div class="phase"><div class="phase-n">P9</div><div>
+  <h3>Optional: <code>tallyd</code></h3>
+  <p>Only if people quit the menu bar app and want the widget fresh. New <code>XPCEngine: EngineClient</code>, same engine hosted in a LaunchAgent. Nothing above <code>EngineClient</code> changes.</p>
+</div></div>
+
+<h2 id="rules">10. CLAUDE.md rule changes</h2>
+<div class="tbl"><table>
+  <thead><tr><th>Today</th><th>After</th><th>Phase</th></tr></thead>
+  <tbody>
+    <tr><td>State is <code>@Observable @MainActor</code> and owns policy</td><td>The engine owns policy. Features are <code>@Observable @MainActor</code> and own presentation only.</td><td>P2</td></tr>
+    <tr><td>Live services are constructed only in <code>AppDelegate</code></td><td>Same, plus: the widget and CLI construct only a <code>SnapshotReader</code></td><td>P2</td></tr>
+    <tr><td>No notifications in v1</td><td>Two opt-in alerts: threshold crossing and revoked key</td><td>P8</td></tr>
+    <tr><td><code>swift build &amp;&amp; swift test</code></td><td><code>swift test</code> per package; <code>./build.sh</code> runs XcodeGen + xcodebuild</td><td>P1</td></tr>
+    <tr><td>Never write <code>~/.commandcode/auth.json</code></td><td>Unchanged</td><td>n/a</td></tr>
+  </tbody>
+</table></div>
+
+<h2 id="questions">11. Decisions and open questions</h2>
+<h3>Decided 2026-11-29</h3>
+<div class="tbl"><table>
+  <thead><tr><th>Question</th><th>Decision</th></tr></thead>
+  <tbody>
+    <tr><td>Where the engine runs</td><td>Inside Tally.app as a small dedicated server, always running in the background. <code>tallyd</code> stays optional (P9).</td></tr>
+    <tr><td>Adding accounts</td><td>Both ways stay: paste an API key, or "Use my cmd login" (reads <code>auth.json</code>, never writes it).</td></tr>
+    <tr><td>Hotkey</td><td>A few preset shortcuts in Settings, no recorder.</td></tr>
+    <tr><td>Widget sizes</td><td>Small, medium and large, each configurable, with charts (P6).</td></tr>
+    <tr><td>Cross-platform</td><td><code>TallyCore</code> stays Foundation only and builds on Linux. Apple-only code lives in <code>TallyPlatformMac</code>.</td></tr>
+  </tbody>
+</table></div>
+<h3>Still open</h3>
+<div class="callout">
+<ul>
+  <li><b>Does the <code>cmd</code> CLI read a key from an env var?</b> Not verified. If it doesn't, the switch helper is "copy key" only.</li>
+  <li><b>XcodeGen in CI:</b> fine to install with brew on the runner, or vendor a pinned binary?</li>
+  <li><b>Phase 0 on macOS 15:</b> the group container rules changed in Sequoia. If the team-prefixed group prompts, the fallback is a provisioning profile for the widget.</li>
+</ul>
+</div>
+
+<h2 id="out">12. Out of scope</h2>
+<ul>
+  <li>The landing page. It comes after the restructure as its own project, and gets a <code>Site/</code> folder in this repo when it starts.</li>
+  <li>A localhost HTTP API (section 3, option C).</li>
+  <li>iOS or iPad apps. The packages would allow one later; nothing here targets it.</li>
+  <li>Other providers besides Command Code.</li>
+  <li>SwiftUI or animation in the status item.</li>
+  <li>Writing the <code>cmd</code> CLI's <code>auth.json</code>.</li>
+  <li>Third-party runtime dependencies, including ArgumentParser for the CLI. Five subcommands fit in a <code>switch</code>.</li>
+</ul>
+
+<footer>
+  Last updated 2026-11-29 · Tally v0.5 on <code>main</code> at d49368c · Written by Claude Opus 5.5 in Claude Code (T3 Code)
+</footer>
+</main>
+</div>
+</body>
+</html>

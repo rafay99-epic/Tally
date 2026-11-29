@@ -1,0 +1,21 @@
+{
+  "name": "tally-monorepo",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.23.0",
+  "scripts": {
+    "dev": "bun apps/cli/src/bin.ts serve --channel dev",
+    "dev:mac": "./apps/mac/dev.sh",
+    "build": "turbo run build",
+    "build:mac": "pnpm --filter @tally/cli build && ./apps/mac/build.sh",
+    "dmg": "pnpm build:mac && ./apps/mac/make-dmg.sh",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
+    "tally": "bun apps/cli/src/bin.ts"
+  },
+  "devDependencies": {
+    "turbo": "2.11.13",
+    "typescript": "catalog:",
+    "@types/bun": "catalog:"
+  }
+}
