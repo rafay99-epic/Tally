@@ -66,8 +66,9 @@ public final class EngineStore {
                 let endpoint = try await host.ensure()
                 let client = RpcClient(port: endpoint.port, token: endpoint.token)
                 await client.open()
-                let info: EngineInfo = try await client.call("engine.info")
+                // Held before the first call, so a failure below closes this socket too.
                 self.client = client
+                let info: EngineInfo = try await client.call("engine.info")
                 self.info = info
                 log.info("engine", "connected", ["port": endpoint.port, "owned": endpoint.owned, "version": info.version, "mode": info.mode])
                 await onConnect?(client)
