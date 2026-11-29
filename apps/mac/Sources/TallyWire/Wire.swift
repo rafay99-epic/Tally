@@ -131,6 +131,8 @@ public struct WireAccount: Decodable, Hashable, Sendable, Identifiable {
     public let spend: WireSpendPair
     public let spark: [Double]
     public let pace: WirePace?
+    /// Change in 5 hour use over the last hour, in percentage points.
+    public let fiveHourTrend: Double?
     public let weeklyPace: WirePace?
     public let monthlyRunsOutAt: Double?
     public let planFit: WirePlanFit?
@@ -159,18 +161,20 @@ public enum WireMenuBar: Decodable, Hashable, Sendable {
     case idle
     case revoked(account: String)
     /// `metric` is "fiveHour" or "weekly"; `showText` is false for the ring-only style;
-    /// `forecast` is "calm", "willCap" or "atCap".
-    case window(account: String, window: WireWindow, metric: String, showText: Bool, forecast: String)
+    /// `forecast` is "calm", "willCap" or "atCap"; `freshness` is "live", "stale" or "offline".
+    case window(account: String, window: WireWindow, metric: String, showText: Bool, forecast: String, freshness: String)
 
     private struct Revoked: Decodable { let account: String }
-    private struct Window: Decodable { let account: String; let window: WireWindow; let metric: String; let showText: Bool; let forecast: String }
+    private struct Window: Decodable {
+        let account: String; let window: WireWindow; let metric: String; let showText: Bool; let forecast: String; let freshness: String
+    }
 
     public init(from decoder: any Decoder) throws {
         switch try Tag(from: decoder)._tag {
         case "Revoked": self = .revoked(account: try Revoked(from: decoder).account)
         case "Window":
             let w = try Window(from: decoder)
-            self = .window(account: w.account, window: w.window, metric: w.metric, showText: w.showText, forecast: w.forecast)
+            self = .window(account: w.account, window: w.window, metric: w.metric, showText: w.showText, forecast: w.forecast, freshness: w.freshness)
         default: self = .idle
         }
     }
@@ -199,6 +203,13 @@ public struct WireCmdLogin: Codable, Hashable, Sendable {
     public let keyHint: String?
 }
 
+/// Whether the `cmd` session logs at `path` can be read: ok, missing, denied (file permissions)
+/// or blocked (OS privacy settings).
+public struct WireCmdLogs: Codable, Hashable, Sendable {
+    public let state: String
+    public let path: String
+}
+
 public struct Snapshot: Decodable, Hashable, Sendable {
     public let `protocol`: Int
     public let version: String
@@ -213,6 +224,7 @@ public struct Snapshot: Decodable, Hashable, Sendable {
     public let models: WireBreakdown
     public let projects: WireBreakdown
     public let lastTurn: Double?
+    public let cmdLogs: WireCmdLogs
     public let defaultModel: String?
     public let settings: WireSettings
     public let cmdLogin: WireCmdLogin
@@ -240,8 +252,10 @@ public struct EngineFile: Codable, Hashable, Sendable {
     public let startedAt: Double
 }
 
-public struct DoctorReport: Decodable, Sendable {
-    public struct Account: Decodable, Sendable {
+/// `engine.doctor`, the subset the app shows and copies. Encodable so "Copy diagnostics" can
+/// paste it; it holds key hints, never keys.
+public struct DoctorReport: Codable, Sendable {
+    public struct Account: Codable, Sendable {
         public let label: String
         public let keyHint: String
         public let enabled: Bool
@@ -249,18 +263,30 @@ public struct DoctorReport: Decodable, Sendable {
         public let lastSuccessAt: Double?
         public let secretReadable: Bool
     }
-    public struct Paths: Decodable, Sendable {
+    public struct Paths: Codable, Sendable {
         public let data: String
         public let database: String
         public let logs: String
     }
-    public struct Recent: Decodable, Sendable {
+    public struct Recent: Codable, Sendable {
         public let t: String
         public let src: String
         public let msg: String
     }
+    /// Total size of the log files, and the oldest one's last write.
+    public struct Logs: Codable, Sendable {
+        public let bytes: Double
+        public let since: Double?
+    }
+    /// Where `tally` is installed, and the binary an install would link (nil from source).
+    public struct Cli: Codable, Sendable {
+        public let installedAt: String?
+        public let binary: String?
+    }
     public let info: EngineInfo
     public let uptimeMs: Double
+    public let logs: Logs
+    public let cli: Cli
     public let paths: Paths
     public let accounts: [Account]
     public let recentErrors: [Recent]
@@ -288,6 +314,24 @@ public enum EngineEvent: Decodable, Hashable, Sendable {
             self = .alert(account: a.account, label: a.label, kind: a.kind, percent: a.percent, resetsAt: a.resetsAt)
         case let tag: self = .other(tag)
         }
+    }
+}
+
+/// `cli.install`'s answer: the link it made.
+public struct CliInstalled: Decodable, Sendable {
+    public let path: String
+}
+
+/// Why `cli.install` failed, with the shell line that does it by hand (nil when there is none).
+public struct CliInstallFailure: Decodable, Sendable, Hashable {
+    public let message: String
+    public let dir: String
+    public let command: String?
+
+    public init(message: String, dir: String, command: String?) {
+        self.message = message
+        self.dir = dir
+        self.command = command
     }
 }
 

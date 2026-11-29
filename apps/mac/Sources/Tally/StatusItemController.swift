@@ -5,9 +5,10 @@ import TallyUI
 
 /// The menu bar item. Left click opens the usage panel; right click picks the focused account.
 ///
-/// The label is a template image plus plain text set straight on the button, redrawn only when
-/// the summary changes. No SwiftUI and nothing animated in the bar: macOS re-renders a status
-/// item on every change, so a moving label costs CPU even with every window closed.
+/// The label is one template image (ring, percent and forecast glyph, drawn by `StatusIcon`),
+/// redrawn only when `UsageStore.menuBarLabel` changes. No SwiftUI and nothing animated in the bar:
+/// macOS re-renders a status item on every change, so a moving label costs CPU even with every
+/// window closed. The tooltip names the account; the label itself never does.
 @MainActor
 final class StatusItemController: NSObject, NSPopoverDelegate {
     private let accounts: AccountStore
@@ -29,8 +30,8 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
         button.target = self
         button.action = #selector(clicked)
         button.sendAction(on: [.leftMouseUp, .rightMouseUp])
-        button.imagePosition = .imageLeading
-        button.font = .monospacedDigitSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
+        button.imagePosition = .imageOnly
+        usage.appName = AppInfo.name
         render(usage.menuBarLabel)
         observeChanges(of: { usage.menuBarLabel }) { [weak self] in self?.render($0) }
     }
@@ -41,25 +42,9 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
     private func render(_ label: MenuBarLabel) {
         guard let button = item.button else { return }
         button.image = StatusIcon.image(for: label, tint: tint)
-        switch label {
-        case .idle:
-            button.title = ""
-            button.setAccessibilityLabel(AppInfo.name)
-        case .revoked:
-            button.title = ""
-            button.setAccessibilityLabel("\(AppInfo.name), key revoked")
-        case .window(let window, let weekly, let showText, _):
-            setTitle(showText ? "\(window.percent)%" : "")
-            button.setAccessibilityLabel("\(AppInfo.name), \(window.percent)% of the \(weekly ? "weekly" : "5 hour") window used")
-        }
-    }
-
-    private func setTitle(_ text: String) {
-        guard let button = item.button else { return }
-        guard let tint else { button.title = text; return }
-        button.attributedTitle = NSAttributedString(string: text, attributes: [
-            .font: button.font ?? .menuBarFont(ofSize: 0), .foregroundColor: tint,
-        ])
+        button.title = ""
+        button.toolTip = label.tooltip
+        button.setAccessibilityLabel(label.accessibility)
     }
 
     @objc private func clicked() {
@@ -90,6 +75,12 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
         if popover.isShown { popover.performClose(nil) }
     }
 
+    /// The History window for every account. Opens before the panel closes, like Settings.
+    func openHistory() {
+        windows.showHistory(account: nil)
+        if popover.isShown { popover.performClose(nil) }
+    }
+
     /// Opening the panel activated Tally. With no window of its own open, hand focus back to
     /// the app that had it, or keystrokes would go nowhere until the next click.
     func popoverDidClose(_ notification: Notification) {
@@ -99,6 +90,7 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
     private func makePopover() -> NSPopover {
         let panel = UsagePanel(
             openAccounts: { [weak self] in self?.openSettings() },
+            openHistory: { [weak self] in self?.openHistory() },
             quit: { NSApp.terminate(nil) }
         )
         .environment(accounts)

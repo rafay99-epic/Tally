@@ -76,3 +76,93 @@ extension View {
         self.font(font).monospacedDigit().contentTransition(.numericText())
     }
 }
+
+/// A small bordered button with only an SF Symbol, and its tooltip (which also names it for
+/// VoiceOver). Disabled, it dims as a whole and keeps its glyph.
+struct IconButton: View {
+    let symbol: String
+    let help: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 11, weight: .medium))
+                .frame(width: 14, height: 14)
+        }
+        .buttonStyle(.bordered)
+        .controlSize(.small)
+        .help(help)
+        .accessibilityLabel(help)
+    }
+}
+
+/// Copies on click, then shows Tally's one "Copied" treatment for two seconds: a green
+/// checkmark, plus the word "Copied" when the button has a title. `copy` returns false when
+/// nothing was copied, and the button stays as it was.
+struct CopyButton: View {
+    /// Nil for an icon-only button.
+    var title: String?
+    var symbol = "doc.on.doc"
+    let help: String
+    let copy: () async -> Bool
+    @State private var copied = false
+
+    var body: some View {
+        Group {
+            if copied {
+                HStack(spacing: 4) {
+                    Image(systemName: "checkmark").foregroundStyle(.green)
+                    if title != nil { Text("Copied") }
+                }
+                .font(.system(size: 11, weight: .medium))
+                .frame(minWidth: 14, minHeight: 20)
+                .padding(.horizontal, title == nil ? 4 : 6)
+                .help("Copied")
+                .accessibilityLabel("Copied")
+            } else if let title {
+                Button(title, action: run).controlSize(.small).help(help)
+            } else {
+                IconButton(symbol: symbol, help: help, action: run)
+            }
+        }
+    }
+
+    private func run() {
+        Task {
+            guard await copy() else { return }
+            copied = true
+            try? await Task.sleep(for: .seconds(2))
+            copied = false
+        }
+    }
+}
+
+/// A row title with a secondary line under it and controls on the right, as Settings lays out
+/// every row. `tint` colors the subtitle (red for a failure).
+struct SettingRow<Controls: View>: View {
+    let title: String
+    var subtitle: String?
+    var symbol: String?
+    var tint: Color = .gray
+    var subtitleTint: Color?
+    @ViewBuilder let controls: Controls
+
+    var body: some View {
+        HStack(spacing: 10) {
+            if let symbol { IconTile(symbol: symbol, tint: tint, size: 24, font: .system(size: 11, weight: .medium), cornerRadius: 6) }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.system(size: 12.5))
+                if let subtitle {
+                    Text(subtitle)
+                        .font(.caption)
+                        .foregroundStyle(subtitleTint.map(AnyShapeStyle.init) ?? AnyShapeStyle(.secondary))
+                        .fixedSize(horizontal: false, vertical: true)
+                        .textSelection(.enabled)
+                }
+            }
+            Spacer(minLength: 8)
+            controls
+        }
+    }
+}

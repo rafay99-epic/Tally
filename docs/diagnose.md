@@ -52,14 +52,16 @@ Each line is one JSON object:
 | `api` | `request`, `request failed` | Each Command Code call: route, HTTP status, milliseconds. Debug only, except for failures. |
 | `accounts` | `account added`, `account removed`, `key replaced`, `renamed`, `enabled`, `disabled`, `key revealed`, `key check failed`, `v0.5 import` | Account changes. `key revealed` means "Copy key for cmd" was used. |
 | `secrets` | `key save failed` | The Keychain refused a write. |
-| `logs` | `cmd logs scanned`, `cmd log scan failed` | Reading `~/.commandcode/projects/*/*.jsonl`. |
+| `logs` | `cmd logs scanned`, `cmd log scan failed` | Reading `~/.commandcode/projects/*/*.jsonl`. The snapshot's `cmdLogs.state` says `missing`, `denied` (folder permissions) or `blocked` (macOS privacy settings) when the folder can't be listed; the panel offers a fix. |
 | `settings` | `settings changed` | Has `before` and `after`. |
 | `power` | `sleep`, `wake` | From the app. No polling while asleep. |
-| `alerts` | `threshold alert`, `revoked alert` | An alert the settings turned on fired (once per 5 hour window). In app.log: `notification permission`, `notification posted`, `notification failed`. |
+| `alerts` | `willCap alert`, `threshold alert`, `revoked alert` | An alert the settings turned on fired (once per 5 hour window). In app.log: `notification permission`, `notification posted`, `notification failed`. |
 | `export` | `export` | A CSV or summary was produced, with `format` and `days`. |
+| `cli` | `command installed`, `command install failed` | Settings' Install linked `tally` into a folder (`path`), or couldn't (`dir`, `error`, such as "/usr/local/bin is not writable"). The same messages appear in app.log. |
 | `rpc` | `connection rejected`, `call failed`, `call crashed` | `rejected` gives a `reason`: `host`, `origin` or `token`. `crashed` is an engine bug, with a stack. |
 | `host` (app.log) | `engine spawned`, `engine ready`, `attached`, `engine exited`, `restarting engine`, `engine stderr`, `engine binary missing`, `replacing older engine` | How the app started or found its engine. |
-| `engine` (app.log) | `connected`, `connection failed`, `snapshot stream ended`, `call failed` | The app's socket to the engine. |
+| `engine` (app.log) | `connected`, `connection failed`, `snapshot stream ended`, `call failed`, `restart requested`, `shutdown call failed`, `doctor failed` | The app's socket to the engine. `restart requested` is Settings' Restart. |
+| `accounts` (app.log) | `key copied`, `key copy failed` | "Copy key for cmd" in the panel. Never the key itself. |
 | `import` (app.log) | `v0.5 accounts moved to the engine`, `v0.5 import failed, will retry` | The one-time move of v0.5 accounts and keys. |
 
 ### Problem kinds

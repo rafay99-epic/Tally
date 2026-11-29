@@ -49,17 +49,6 @@ public enum MenuBarSummary: Hashable, Sendable {
     case fiveHour(UsageWindow)
 }
 
-/// What the status item draws, already chosen by the engine for the label style: the focused
-/// account's 5 hour ring, the same ring without text, the account that caps next, or the weekly
-/// window. `forecast` adds a glyph: an hourglass when the window will cap, a bolt when it has.
-public enum MenuBarLabel: Hashable, Sendable {
-    public enum Forecast: String, Hashable, Sendable { case calm, willCap, atCap }
-
-    case idle
-    case revoked
-    case window(UsageWindow, weekly: Bool, showText: Bool, forecast: Forecast)
-}
-
 /// An account's spend from `/alpha/usage/summary`: the billing period and today. Either is nil
 /// when its request failed on the latest refresh; an old total is never shown as current.
 public struct AccountSpend: Hashable, Sendable {
