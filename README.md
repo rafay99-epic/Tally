@@ -80,3 +80,8 @@ Subscriptions are re-read every 6 hours.
 
 Tally reads `~/.commandcode/auth.json` only to offer "Use my cmd login" during setup. It never
 writes it: switching accounts in Tally does not change the `cmd` CLI.
+
+## License
+
+Tally is free software, licensed under the [GNU General Public License v3.0](LICENSE).
+You may use, study, modify, and redistribute it under the same terms.
