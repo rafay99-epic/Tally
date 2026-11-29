@@ -212,3 +212,19 @@ describe("v0.5 import", () => {
     expect((await t.engine.importLegacy({ accounts: [{ id, label: "Work", enabled: true, key: KEY_A }], focused: null, refreshMinutes: null, history: {} })).skipped).toBe(1);
   });
 });
+
+describe("large cmd logs", () => {
+  test("files bigger than one read chunk are read whole, a half-written line waits", async () => {
+    const t = makeEngine();
+    const folder = join(t.cmdRoot, "projects", "users-me-code-big");
+    mkdirSync(folder, { recursive: true });
+    const line = JSON.stringify({ timestamp: new Date().toISOString(), model: "m", usage: { inputTokens: 1, outputTokens: 1, cacheReadTokens: 0, costUsd: 0.01 }, pad: "x".repeat(900) });
+    const count = 6_000; // ~5.6 MB, more than the 4 MB chunk
+    writeFileSync(join(folder, "s.jsonl"), `${`${line}\n`.repeat(count)}{"half":`);
+    await t.engine.refreshAll();
+    expect(t.store.countTurns()).toBe(count);
+    writeFileSync(join(folder, "s.jsonl"), `${`${line}\n`.repeat(count)}${line}\n`);
+    await t.engine.refreshAll();
+    expect(t.store.countTurns()).toBe(count + 1);
+  });
+});

@@ -66,6 +66,8 @@ export interface ScanResult {
 }
 
 const KEEP_MS = 90 * 86_400_000;
+const CHUNK = 4 * 1024 * 1024;
+const MAX_LINE = 16 * 1024 * 1024;
 const MARKER = "costUsd";
 
 /** One log line as a turn, or null for lines that aren't assistant turns with usage. */
@@ -122,22 +124,37 @@ export const scanLogs = (home: CmdHome, store: Store, now: number): ScanResult =
       resets++;
     }
     if (stat.size <= offset) continue;
-    const length = stat.size - offset;
-    const buffer = Buffer.alloc(length);
+    // Read in chunks so a huge session log can't spike memory; a half-written last line waits.
     const fd = openSync(path, "r");
+    const turns: Array<Turn> = [];
+    let pending = Buffer.alloc(0);
+    let consumed = offset;
     try {
-      readSync(fd, buffer, 0, length, offset);
+      for (let at = offset; at < stat.size; ) {
+        const chunk = Buffer.alloc(Math.min(CHUNK, stat.size - at));
+        const read = readSync(fd, chunk, 0, chunk.length, at);
+        if (read <= 0) break;
+        at += read;
+        const data = pending.length > 0 ? Buffer.concat([pending, chunk.subarray(0, read)]) : chunk.subarray(0, read);
+        const lastNewline = data.lastIndexOf(0x0a);
+        if (lastNewline < 0) {
+          // One line longer than the cap is not a turn worth keeping: skip past it.
+          pending = data.length > MAX_LINE ? Buffer.alloc(0) : data;
+          if (data.length > MAX_LINE) consumed = at;
+          continue;
+        }
+        for (const line of data.subarray(0, lastNewline).toString("utf8").split("\n")) {
+          const turn = parseTurn(line, project);
+          if (turn !== null && turn.at >= cutoff) turns.push(turn);
+        }
+        consumed = at - (data.length - lastNewline - 1);
+        pending = data.subarray(lastNewline + 1);
+      }
     } finally {
       closeSync(fd);
     }
-    const lastNewline = buffer.lastIndexOf(0x0a);
-    if (lastNewline < 0) continue;
-    const complete = buffer.subarray(0, lastNewline + 1).toString("utf8");
-    const turns = complete
-      .split("\n")
-      .map((line) => parseTurn(line, project))
-      .filter((t): t is Turn => t !== null && t.at >= cutoff);
-    store.appendTurns(path, created, offset + lastNewline + 1, turns);
+    if (consumed === offset) continue;
+    store.appendTurns(path, created, consumed, turns);
     filesRead++;
     turnsAdded += turns.length;
   }
