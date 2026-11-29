@@ -36,7 +36,7 @@ Diagnosing a problem: `docs/diagnose.md`.
   `TallyState` stores read the snapshot and forward actions, `TallyUI` only reads state. Live
   objects are built only in `AppDelegate` (app) and `serve()` (engine).
 - **Static status item.** The menu bar label is a template `NSImage` plus text, updated only when
-  `UsageStore.menuBarSummary` changes. No SwiftUI and no animation in the bar.
+  `UsageStore.menuBarLabel` changes. No SwiftUI and no animation in the bar.
 - **No spinners or repeating animations** anywhere. Show "Checking…" or "Updating…" text.
 - **Native look, Vitals' design language** (`TallyUI/Kit.swift`): system appearance (light or
   dark), system materials, SF Symbols, `IconTile`, `insetCard`, `Card`, rounded monospaced
