@@ -73,12 +73,14 @@ final class WindowController: NSObject {
             )
             let host = NSHostingController(rootView: HistoryView(store: history, actions: actions))
             host.sizingOptions = .preferredContentSize
-            // A native unified toolbar: SwiftUI's .toolbar and title land on this window.
-            host.sceneBridgingOptions = [.toolbars, .title]
+            // A native unified toolbar: SwiftUI's .toolbar lands on this window.
+            // The title stays for the Window menu and accessibility; the toolbar draws its own first.
+            host.sceneBridgingOptions = [.toolbars]
             let window = NSWindow(contentViewController: host)
+            window.title = "Usage history"
             window.styleMask = [.titled, .closable, .fullSizeContentView]
             window.toolbarStyle = .unified
-            window.titleVisibility = .visible
+            window.titleVisibility = .hidden
             window.isReleasedWhenClosed = false
             window.center()
             historyWindow = window

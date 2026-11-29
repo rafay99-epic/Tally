@@ -39,7 +39,6 @@ public struct HistoryView: View {
             .frame(width: 808, alignment: .topLeading)
             .foregroundStyle(store.isStale ? .secondary : .primary)
             .toolbar { toolbar(days: days, now: now) }
-            .navigationTitle("Usage history")
             .task { store.reload() }
             .onChange(of: store.engine.snapshot?.lastRefresh) { store.reload() }
             .fileExporter(isPresented: Binding(get: { exporting != nil }, set: { if !$0 { exporting = nil } }),
@@ -132,6 +131,8 @@ public struct HistoryView: View {
     @ToolbarContentBuilder
     private func toolbar(days: [HistoryDay], now: Date) -> some ToolbarContent {
         ToolbarItemGroup(placement: .navigation) {
+            // The window title is hidden so the title can lead the controls, as in the design.
+            Text("Usage history").font(.system(size: 13, weight: .semibold)).fixedSize().padding(.horizontal, 6)
             Picker("Account", selection: $store.scope) {
                 Text("All accounts").tag(UUID?.none)
                 Divider()
@@ -149,6 +150,8 @@ public struct HistoryView: View {
             .fixedSize()
             .help("Days to show")
         }
+        // Pushes the date range and Export to the trailing edge (macOS 26; earlier they follow the span).
+        if #available(macOS 26, *) { ToolbarSpacer(.flexible) }
         ToolbarItemGroup(placement: .primaryAction) {
             status(days: days, now: now)
             exportMenu
