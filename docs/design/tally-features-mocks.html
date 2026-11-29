@@ -1,0 +1,504 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tally Feature Mocks</title>
+<style>
+:root {
+  --page: #000; --fg: #fff; --muted: #9a9a9e; --faint: #6b6b70;
+  --panel: #1e1e20; --card: rgba(255,255,255,.045); --line: rgba(255,255,255,.09); --line-strong: rgba(255,255,255,.16);
+  --green: #32d74b; --orange: #ff9f0a; --red: #ff453a; --blue: #0a84ff; --purple: #bf5af2; --teal: #64d2ff;
+  --sys: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif;
+  --round: ui-rounded, "SF Pro Rounded", -apple-system, sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, monospace;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--page); color: var(--fg); font: 13px/1.4 var(--sys); -webkit-font-smoothing: antialiased; }
+header.top { max-width: 1240px; margin: 0 auto; padding: 28px 16px 8px; }
+h1 { font-size: 22px; margin: 0 0 6px; font-weight: 600; }
+.lede { color: var(--muted); max-width: 90ch; margin: 0; }
+section.group { max-width: 1240px; margin: 0 auto; padding: 26px 16px 8px; border-top: 1px solid var(--line); margin-top: 22px; }
+section.group > h2 { font-size: 16px; margin: 0 0 4px; font-weight: 600; }
+section.group > p.constants { color: var(--muted); margin: 0 0 14px; font-size: 12.5px; }
+.grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+@media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+.cell { border: 1px solid var(--line); border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 10px; background: #0b0b0c; }
+.cell.picked { border-color: var(--blue); box-shadow: 0 0 0 1px var(--blue) inset; }
+.tag { font: 600 11px var(--mono); color: var(--teal); letter-spacing: .02em; }
+.tradeoff { font: 12px var(--mono); color: var(--muted); }
+.pros { margin: 0; padding-left: 16px; color: var(--muted); font-size: 12px; }
+.pick { align-self: flex-start; font: 600 12px var(--sys); color: var(--fg); background: transparent; border: 1px solid var(--line-strong); border-radius: 6px; padding: 4px 10px; cursor: pointer; }
+.pick:focus-visible, button:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.cell.picked .pick { background: var(--blue); border-color: var(--blue); }
+.stage { display: flex; justify-content: center; align-items: flex-start; padding: 6px 0; min-height: 220px; }
+
+/* macOS-ish surfaces */
+.mac { width: 100%; max-width: 330px; background: var(--panel); border: 1px solid var(--line-strong); border-radius: 12px; padding: 10px; box-shadow: 0 10px 30px rgba(0,0,0,.5); }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 9px; padding: 9px 10px; }
+.row { display: flex; align-items: center; gap: 8px; }
+.sp { flex: 1; }
+.tile { width: 22px; height: 22px; border-radius: 6px; display: grid; place-items: center; font-size: 12px; color: #fff; flex: none; }
+.t-green { background: #1f6f2d; } .t-blue { background: #0a4fa8; } .t-purple { background: #6c2e8c; } .t-orange { background: #8a5200; } .t-gray { background: #3a3a3e; }
+.name { font-weight: 600; }
+.badge { font: 600 10px var(--sys); padding: 1px 6px; border-radius: 99px; background: rgba(191,90,242,.18); color: var(--purple); }
+.badge.green { background: rgba(50,215,75,.16); color: var(--green); } .badge.orange { background: rgba(255,159,10,.16); color: var(--orange); }
+.cap { color: var(--muted); font-size: 11px; }
+.num { font: 600 13px var(--round); font-variant-numeric: tabular-nums; }
+.big { font: 600 24px var(--round); font-variant-numeric: tabular-nums; }
+.meters { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 8px; }
+.meter .top { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); }
+.meter .top b { color: var(--fg); font: 600 11.5px var(--round); }
+.bar { height: 5px; border-radius: 3px; background: rgba(255,255,255,.1); overflow: hidden; margin-top: 4px; }
+.bar > i { display: block; height: 100%; border-radius: 3px; background: var(--green); }
+.bar > i.o { background: var(--orange); } .bar > i.r { background: var(--red); }
+.sub { font-size: 10.5px; color: var(--muted); margin-top: 3px; }
+.sub.warn { color: var(--orange); }
+.btn { font: 500 11.5px var(--sys); color: var(--fg); background: rgba(255,255,255,.08); border: 1px solid var(--line-strong); border-radius: 5px; padding: 2px 8px; }
+.ibtn { width: 22px; height: 20px; display: inline-grid; place-items: center; border-radius: 5px; border: 1px solid var(--line-strong); background: rgba(255,255,255,.06); color: var(--muted); font-size: 11px; }
+.seg { display: inline-flex; border: 1px solid var(--line-strong); border-radius: 6px; overflow: hidden; }
+.seg span { padding: 2px 8px; font-size: 11px; color: var(--muted); }
+.seg span.on { background: rgba(255,255,255,.14); color: var(--fg); }
+.list .li { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; padding: 5px 0; border-top: 1px solid var(--line); }
+.list .li:first-child { border-top: 0; }
+.mini-bar { height: 3px; background: rgba(255,255,255,.08); border-radius: 2px; grid-column: 1 / -1; }
+.mini-bar i { display: block; height: 100%; background: var(--blue); border-radius: 2px; }
+table.t { width: 100%; border-collapse: collapse; font-size: 11px; }
+table.t th { color: var(--faint); font-weight: 500; text-align: right; padding: 3px 4px; }
+table.t th:first-child, table.t td:first-child { text-align: left; }
+table.t td { text-align: right; padding: 3px 4px; border-top: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+.menubar { height: 24px; background: rgba(40,40,44,.95); border-radius: 6px; display: flex; align-items: center; justify-content: flex-end; gap: 12px; padding: 0 10px; font-size: 12.5px; color: #e8e8ea; }
+.ringico { width: 14px; height: 14px; }
+.kbd { font: 600 11px var(--sys); padding: 1px 6px; border: 1px solid var(--line-strong); border-bottom-width: 2px; border-radius: 5px; color: var(--fg); }
+.toggle { width: 26px; height: 15px; border-radius: 99px; background: var(--green); position: relative; flex: none; }
+.toggle::after { content: ""; position: absolute; top: 2px; right: 2px; width: 11px; height: 11px; border-radius: 50%; background: #fff; }
+.toggle.off { background: #4a4a4e; } .toggle.off::after { right: auto; left: 2px; }
+.popup { font-size: 11.5px; padding: 2px 8px; border: 1px solid var(--line-strong); border-radius: 5px; background: rgba(255,255,255,.07); }
+.popup::after { content: " ⌄"; color: var(--muted); }
+.console { font: 10.5px/1.5 var(--mono); color: #cfcfd4; background: #121214; border: 1px solid var(--line); border-radius: 7px; padding: 8px; white-space: pre; overflow: hidden; }
+.menu { background: rgba(44,44,48,.98); border: 1px solid var(--line-strong); border-radius: 8px; padding: 5px; font-size: 12.5px; width: 220px; box-shadow: 0 10px 30px rgba(0,0,0,.6); }
+.menu div { padding: 3px 10px; border-radius: 4px; }
+.menu div.hl { background: var(--blue); }
+.menu hr { border: 0; border-top: 1px solid var(--line-strong); margin: 4px 6px; }
+.chk::before { content: "✓ "; } .nochk::before { content: "   "; white-space: pre; }
+/* widgets */
+.widgets { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; align-items: flex-start; }
+.w { background: linear-gradient(160deg, #2a2a2e, #1b1b1e); border: 1px solid var(--line-strong); border-radius: 20px; padding: 12px; color: #fff; }
+.w.s { width: 132px; height: 132px; } .w.m { width: 282px; height: 132px; } .w.l { width: 282px; height: 282px; }
+.wlabel { font: 600 10px var(--sys); color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+.chartbars { display: flex; align-items: flex-end; gap: 2px; height: 70px; }
+.chartbars i { flex: 1; background: var(--blue); border-radius: 2px 2px 0 0; min-height: 2px; }
+.chartbars i.hot { background: var(--orange); }
+.heat { display: grid; grid-template-columns: repeat(15, 1fr); gap: 3px; }
+.heat i { aspect-ratio: 1; border-radius: 3px; background: rgba(255,255,255,.06); }
+footer.page { max-width: 1240px; margin: 30px auto 60px; padding: 16px; border-top: 1px solid var(--line); display: flex; gap: 12px; align-items: center; flex-wrap: wrap; color: var(--muted); font-size: 12px; }
+#submit { font: 600 13px var(--sys); background: var(--blue); color: #fff; border: 0; border-radius: 7px; padding: 7px 14px; cursor: pointer; }
+#summary { font-family: var(--mono); color: var(--fg); }
+@media print { :root { --page: #fff; } .cell { break-inside: avoid; } }
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>Tally: mocks for the new features</h1>
+  <p class="lede">Six surfaces, three directions each. Pick one per row (or skip a row to say "none of these"), then Submit. Constants everywhere: native macOS look in dark mode, Vitals' card style, no spinners or animation, no em dashes, the same sample data (Work on GOAT, Spare on Pro). Data comes from the engine, which already computes all of it.</p>
+</header>
+
+<!-- 1 · account card -->
+<section class="group" data-group="card">
+  <h2>1 · Account card in the panel</h2>
+  <p class="constants">Adds: runs out at / resets at for 5 hour, weekly and monthly; plan fit; copy key for cmd. Same meters as today.</p>
+  <div class="grid">
+    <div class="cell" data-option="A">
+      <div class="stage"><div class="mac"><div class="card">
+        <div class="row"><span class="tile t-green">◔</span><span class="name">Work</span><span class="badge">GOAT</span><span class="sp"></span><span class="ibtn" title="Copy key for cmd">⧉</span><span class="ibtn">↗</span></div>
+        <div class="meters">
+          <div class="meter"><div class="top">5 hour <b>62%</b></div><div class="bar"><i style="width:62%"></i></div><div class="sub warn">runs out 4:40 PM</div></div>
+          <div class="meter"><div class="top">Weekly <b>41%</b></div><div class="bar"><i style="width:41%"></i></div><div class="sub">resets Sat</div></div>
+          <div class="meter"><div class="top">Month <b>$28</b></div><div class="bar"><i style="width:60%"></i></div><div class="sub">lasts to Dec 18</div></div>
+        </div>
+        <div class="row" style="margin-top:9px"><span class="cap">$41.20 this period · $4.89 today</span><span class="sp"></span><span class="badge green">Plan fits</span></div>
+      </div></div></div>
+      <div class="tag">A · forecast under each meter</div>
+      <div class="tradeoff">most information at a glance, card grows one line</div>
+      <ul class="pros"><li>+ each forecast sits with its number</li><li>− three small captions to read</li></ul>
+      <button class="pick">Pick A</button>
+    </div>
+    <div class="cell" data-option="B">
+      <div class="stage"><div class="mac"><div class="card">
+        <div class="row"><span class="tile t-green">◔</span><span class="name">Work</span><span class="badge">GOAT</span><span class="badge orange">tight</span><span class="sp"></span><span class="ibtn">⋯</span></div>
+        <div class="row" style="margin-top:7px;font-size:11.5px"><span style="color:var(--orange)">●</span><span>At this pace the 5 hour cap hits at <b>4:40 PM</b></span></div>
+        <div class="meters">
+          <div class="meter"><div class="top">5 hour <b>62%</b></div><div class="bar"><i class="o" style="width:62%"></i></div></div>
+          <div class="meter"><div class="top">Weekly <b>41%</b></div><div class="bar"><i style="width:41%"></i></div></div>
+          <div class="meter"><div class="top">Month <b>$28</b></div><div class="bar"><i style="width:60%"></i></div></div>
+        </div>
+        <div class="cap" style="margin-top:8px">$41.20 this period · $4.89 today · credits last to Dec 18</div>
+      </div></div></div>
+      <div class="tag">B · one sentence, the most urgent</div>
+      <div class="tradeoff">calmest card, only the forecast that matters</div>
+      <ul class="pros"><li>+ reads like a sentence, no clutter</li><li>− copy key and plan fit move into the ⋯ menu</li></ul>
+      <button class="pick">Pick B</button>
+    </div>
+    <div class="cell" data-option="C">
+      <div class="stage"><div class="mac"><div class="card">
+        <div class="row"><span class="tile t-green">◔</span><span class="name">Work</span><span class="badge">GOAT</span><span class="sp"></span><span class="ibtn">↗</span></div>
+        <div class="meters">
+          <div class="meter"><div class="top">5 hour <b>62%</b></div><div class="bar"><i style="width:62%"></i></div></div>
+          <div class="meter"><div class="top">Weekly <b>41%</b></div><div class="bar"><i style="width:41%"></i></div></div>
+          <div class="meter"><div class="top">Month <b>$28</b></div><div class="bar"><i style="width:60%"></i></div></div>
+        </div>
+        <div class="cap" style="margin-top:8px">▾ Details</div>
+        <table class="t" style="margin-top:4px">
+          <tr><td>5 hour cap</td><td style="color:var(--orange)">4:40 PM</td></tr>
+          <tr><td>Weekly resets</td><td>Sat 9:00 AM</td></tr>
+          <tr><td>Credits last to</td><td>Dec 18</td></tr>
+          <tr><td>Plan</td><td>fits · weekly peak 64%</td></tr>
+          <tr><td>Key</td><td><span class="btn">Copy for cmd</span></td></tr>
+        </table>
+      </div></div></div>
+      <div class="tag">C · details disclosure</div>
+      <div class="tradeoff">card stays as today, everything one click away</div>
+      <ul class="pros"><li>+ zero change for people who don't care</li><li>− the forecast is hidden until you open it</li></ul>
+      <button class="pick">Pick C</button>
+    </div>
+  </div>
+</section>
+
+<!-- 2 · models & projects -->
+<section class="group" data-group="usage">
+  <h2>2 · Models and projects</h2>
+  <p class="constants">Adds: spend per project, cache hit rate, $ per turn. Machine-wide from the cmd logs, span Today / 7 days / 30 days.</p>
+  <div class="grid">
+    <div class="cell" data-option="A">
+      <div class="stage"><div class="mac"><div class="card">
+        <div class="row"><span class="tile t-blue">▤</span><span class="name">This Mac</span><span class="sp"></span><span class="seg"><span class="on">Models</span><span>Projects</span></span></div>
+        <div class="list" style="margin-top:6px">
+          <div class="li"><span>glm-5.3-flash</span><span class="num">$3.10</span><span class="cap">212 turns · 48% cached · $0.015/turn</span><span></span><div class="mini-bar"><i style="width:100%"></i></div></div>
+          <div class="li"><span>deepseek-v4-flash</span><span class="num">$1.42</span><span class="cap">96 turns · 31% cached · $0.015/turn</span><span></span><div class="mini-bar"><i style="width:46%"></i></div></div>
+          <div class="li"><span>ling-3.1-flash</span><span class="num">$0.20</span><span class="cap">40 turns · 12% cached</span><span></span><div class="mini-bar"><i style="width:7%"></i></div></div>
+        </div>
+      </div></div></div>
+      <div class="tag">A · one list, Models | Projects switch</div>
+      <div class="tradeoff">same footprint as today, one more control</div>
+      <ul class="pros"><li>+ panel height doesn't change</li><li>− projects need a click</li></ul>
+      <button class="pick">Pick A</button>
+    </div>
+    <div class="cell" data-option="B">
+      <div class="stage"><div class="mac"><div class="card">
+        <div class="row"><span class="tile t-blue">▤</span><span class="name">This Mac · 7 days</span><span class="sp"></span><span class="num">$4.72</span></div>
+        <div class="cap" style="margin-top:7px">TOP MODELS</div>
+        <div class="row"><span>glm-5.3-flash</span><span class="sp"></span><span class="cap">48% cache</span><span class="num">$3.10</span></div>
+        <div class="row"><span>deepseek-v4-flash</span><span class="sp"></span><span class="cap">31% cache</span><span class="num">$1.42</span></div>
+        <div class="cap" style="margin-top:7px">TOP PROJECTS</div>
+        <div class="row"><span>envpilot</span><span class="sp"></span><span class="num">$2.30</span></div>
+        <div class="row"><span>tally</span><span class="sp"></span><span class="num">$1.65</span></div>
+        <div class="row"><span>lumo</span><span class="sp"></span><span class="num">$0.77</span></div>
+      </div></div></div>
+      <div class="tag">B · top 3 of each, stacked</div>
+      <div class="tradeoff">both answers at once, taller panel</div>
+      <ul class="pros"><li>+ "which project burns credits" with no clicks</li><li>− adds about 90 pt to the panel</li></ul>
+      <button class="pick">Pick B</button>
+    </div>
+    <div class="cell" data-option="C">
+      <div class="stage"><div class="mac"><div class="card">
+        <div class="row"><span class="tile t-blue">▤</span><span class="name">Models</span><span class="sp"></span><span class="seg"><span>Today</span><span class="on">7d</span><span>30d</span></span></div>
+        <table class="t" style="margin-top:6px">
+          <tr><th>Model</th><th>Cost</th><th>Turns</th><th>Cache</th><th>$/turn</th></tr>
+          <tr><td>glm-5.3-flash</td><td>$3.10</td><td>212</td><td>48%</td><td>.015</td></tr>
+          <tr><td>deepseek-v4</td><td>$1.42</td><td>96</td><td>31%</td><td>.015</td></tr>
+          <tr><td>ling-3.1</td><td>$0.20</td><td>40</td><td>12%</td><td>.005</td></tr>
+        </table>
+        <div class="cap" style="margin-top:6px">Projects ▸ envpilot $2.30 · tally $1.65 · lumo $0.77</div>
+      </div></div></div>
+      <div class="tag">C · dense table</div>
+      <div class="tradeoff">every number lined up, least friendly</div>
+      <ul class="pros"><li>+ compare models column by column</li><li>− reads like a spreadsheet</li></ul>
+      <button class="pick">Pick C</button>
+    </div>
+  </div>
+</section>
+
+<!-- 3 · history -->
+<section class="group" data-group="history">
+  <h2>3 · History, plan fit and export</h2>
+  <p class="constants">Daily totals per account (spend, peak 5 hour and weekly, cap hits), 7 / 30 / 90 days. Export: daily CSV, cmd turns CSV, or a copied summary.</p>
+  <div class="grid">
+    <div class="cell" data-option="A">
+      <div class="stage"><div class="mac"><div class="card">
+        <div class="row"><span class="tile t-purple">▥</span><span class="name">History</span><span class="sp"></span><span class="seg"><span>7d</span><span class="on">30d</span><span>90d</span></span></div>
+        <div class="chartbars" style="margin-top:8px" id="barsA"></div>
+        <div class="row" style="margin-top:6px"><span class="cap">$118 in 30 days · avg $3.90/day</span><span class="sp"></span><span class="btn">Export ⌄</span></div>
+        <div class="cap" style="margin-top:4px;color:var(--orange)">Hit the 5 hour cap 4 times this week. A bigger plan would help.</div>
+      </div></div></div>
+      <div class="tag">A · section at the bottom of the panel</div>
+      <div class="tradeoff">always visible, panel gets longer</div>
+      <ul class="pros"><li>+ trend next to today's numbers</li><li>− one chart for all accounts</li></ul>
+      <button class="pick">Pick A</button>
+    </div>
+    <div class="cell" data-option="B">
+      <div class="stage"><div class="mac" style="max-width:360px">
+        <div class="row"><span class="name" style="font-size:14px">History</span><span class="sp"></span><span class="popup">Work</span><span class="seg"><span>7d</span><span class="on">30d</span><span>90d</span></span></div>
+        <div class="chartbars" style="margin-top:10px" id="barsB"></div>
+        <table class="t" style="margin-top:8px">
+          <tr><th>Day</th><th>Cost</th><th>Peak 5h</th><th>Peak wk</th><th>Caps</th></tr>
+          <tr><td>Today</td><td>$4.89</td><td>62%</td><td>41%</td><td>0</td></tr>
+          <tr><td>Fri</td><td>$6.10</td><td>100%</td><td>38%</td><td>2</td></tr>
+          <tr><td>Thu</td><td>$3.40</td><td>71%</td><td>30%</td><td>0</td></tr>
+        </table>
+        <div class="row" style="margin-top:8px"><span class="cap">Plan fits · weekly peak 64%</span><span class="sp"></span><span class="btn">Copy Summary</span><span class="btn">Export CSV…</span></div>
+      </div></div>
+      <div class="tag">B · its own window (⌘Y)</div>
+      <div class="tradeoff">room for a table and per-account, one more window</div>
+      <ul class="pros"><li>+ per-account history and day table</li><li>− not visible from the panel</li></ul>
+      <button class="pick">Pick B</button>
+    </div>
+    <div class="cell" data-option="C">
+      <div class="stage"><div class="mac"><div class="card">
+        <div class="row"><span class="tile t-purple">▦</span><span class="name">90 days</span><span class="sp"></span><span class="cap">peak 5 hour use</span></div>
+        <div class="heat" style="margin-top:8px" id="heatC"></div>
+        <div class="row" style="margin-top:8px"><span class="cap">11 capped days · $312 total</span><span class="sp"></span><span class="ibtn" title="Copy summary">⧉</span><span class="ibtn" title="Export CSV">⤓</span></div>
+        <div class="cap" style="margin-top:4px">Weekly never passed 40%. Pro would likely cover it.</div>
+      </div></div></div>
+      <div class="tag">C · calendar heat map</div>
+      <div class="tradeoff">patterns across weeks, no exact amounts</div>
+      <ul class="pros"><li>+ shows which days you hit the cap</li><li>− dollars only in the totals line</li></ul>
+      <button class="pick">Pick C</button>
+    </div>
+  </div>
+</section>
+
+<!-- 4 · label style -->
+<section class="group" data-group="label">
+  <h2>4 · Menu bar label style</h2>
+  <p class="constants">Styles the engine already computes: Focused 5 hour (today's), Ring only, Busiest account, Weekly. Static label, no animation.</p>
+  <div class="grid">
+    <div class="cell" data-option="A">
+      <div class="stage"><div class="mac"><div class="card">
+        <div class="row"><span>Menu bar shows</span><span class="sp"></span></div>
+        <div class="seg" style="margin-top:6px"><span class="on">5 hour</span><span>Ring</span><span>Busiest</span><span>Weekly</span></div>
+        <div class="menubar" style="margin-top:10px"><span>Wi-Fi</span><svg class="ringico" viewBox="0 0 14 14"><circle cx="7" cy="7" r="5.5" fill="none" stroke="#666" stroke-width="2"/><path d="M7 1.5 A5.5 5.5 0 1 1 2.2 9.6" fill="none" stroke="#fff" stroke-width="2"/></svg><span>62%</span><span>Sat 23:58</span></div>
+        <div class="cap" style="margin-top:4px">Preview updates as you pick.</div>
+      </div></div></div>
+      <div class="tag">A · segmented control + live preview</div>
+      <div class="tradeoff">one row in Settings, compact</div>
+      <ul class="pros"><li>+ preview shows the real result</li><li>− short labels need a tooltip</li></ul>
+      <button class="pick">Pick A</button>
+    </div>
+    <div class="cell" data-option="B">
+      <div class="stage"><div class="mac"><div class="card">
+        <div class="cap">MENU BAR</div>
+        <div class="row" style="margin-top:5px"><span style="color:var(--blue)">◉</span><span>Focused account, 5 hour</span><span class="sp"></span><span class="num">◔ 62%</span></div>
+        <div class="row" style="margin-top:5px"><span style="color:var(--faint)">○</span><span>Ring only</span><span class="sp"></span><span class="num">◔</span></div>
+        <div class="row" style="margin-top:5px"><span style="color:var(--faint)">○</span><span>Busiest account</span><span class="sp"></span><span class="num">◕ 88%</span></div>
+        <div class="row" style="margin-top:5px"><span style="color:var(--faint)">○</span><span>Focused account, weekly</span><span class="sp"></span><span class="num">◑ 41%</span></div>
+      </div></div></div>
+      <div class="tag">B · radio list with a sample each</div>
+      <div class="tradeoff">clearest, takes four rows</div>
+      <ul class="pros"><li>+ every option explains itself</li><li>− the tallest of the three</li></ul>
+      <button class="pick">Pick B</button>
+    </div>
+    <div class="cell" data-option="C">
+      <div class="stage"><div class="menu">
+        <div class="chk">Work</div><div class="nochk">Spare</div><hr>
+        <div class="hl">Label ▸</div>
+        <div class="nochk" style="padding-left:24px">✓ 5 hour · focused</div>
+        <div class="nochk" style="padding-left:24px">Ring only</div>
+        <div class="nochk" style="padding-left:24px">Busiest account</div>
+        <div class="nochk" style="padding-left:24px">Weekly</div><hr>
+        <div class="nochk">Check Usage Now ⌘R</div><div class="nochk">Settings… ⌘,</div>
+      </div></div>
+      <div class="tag">C · in the right-click menu</div>
+      <div class="tradeoff">switch on the spot, nothing new in Settings</div>
+      <ul class="pros"><li>+ change it right where you see it</li><li>− harder to discover</li></ul>
+      <button class="pick">Pick C</button>
+    </div>
+  </div>
+</section>
+
+<!-- 5 · settings -->
+<section class="group" data-group="settings">
+  <h2>5 · Settings: shortcut, alerts, diagnostics</h2>
+  <p class="constants">Shortcut presets (off, ⌥⌘T, ⌃⌥T, ⇧⌘T). Alerts: 5 hour threshold (off, 50 to 95%) and revoked key, both off by default. Diagnostics: engine status, Reveal Logs, Copy Diagnostics, Install Command Line Tool.</p>
+  <div class="grid">
+    <div class="cell" data-option="A">
+      <div class="stage"><div class="mac"><div class="card">
+        <div class="row"><span class="tile t-gray">⚙</span><span class="name">General</span></div>
+        <div class="row" style="margin-top:8px"><span>Open panel</span><span class="sp"></span><span class="popup">⌥⌘T</span></div>
+        <div class="row" style="margin-top:6px"><span>Alert at 5 hour</span><span class="sp"></span><span class="popup">80%</span></div>
+        <div class="row" style="margin-top:6px"><span>Alert when a key is revoked</span><span class="sp"></span><span class="toggle"></span></div>
+        <div class="row" style="margin-top:6px"><span>Check usage</span><span class="sp"></span><span class="popup">Every 5 min</span></div>
+        <div class="row" style="margin-top:9px;border-top:1px solid var(--line);padding-top:8px"><span class="cap">Engine 0.6 · running · port 47900</span><span class="sp"></span><span class="btn">Diagnostics…</span></div>
+      </div></div></div>
+      <div class="tag">A · rows in the General card</div>
+      <div class="tradeoff">smallest change, diagnostics in a sheet</div>
+      <ul class="pros"><li>+ everything in one card</li><li>− the card gets crowded</li></ul>
+      <button class="pick">Pick A</button>
+    </div>
+    <div class="cell" data-option="B">
+      <div class="stage"><div class="mac">
+        <div class="card"><div class="row"><span class="tile t-blue">⌨</span><span class="name">Shortcut</span><span class="sp"></span><span class="kbd">off</span><span class="kbd" style="border-color:var(--blue)">⌥⌘T</span><span class="kbd">⌃⌥T</span><span class="kbd">⇧⌘T</span></div></div>
+        <div class="card" style="margin-top:8px"><div class="row"><span class="tile t-orange">!</span><span class="name">Alerts</span></div>
+          <div class="row" style="margin-top:6px"><span class="cap">5 hour at</span><span class="seg"><span>off</span><span>75</span><span class="on">80</span><span>90</span><span>95</span></span></div>
+          <div class="row" style="margin-top:6px"><span class="cap">Key revoked</span><span class="sp"></span><span class="toggle off"></span></div></div>
+        <div class="card" style="margin-top:8px"><div class="row"><span class="tile t-green">✓</span><span class="name">Engine</span><span class="sp"></span><span class="cap">running · 2 h</span></div>
+          <div class="row" style="margin-top:6px"><span class="btn">Reveal Logs</span><span class="btn">Copy Diagnostics</span><span class="btn">Install CLI</span></div></div>
+      </div></div>
+      <div class="tag">B · one card per topic</div>
+      <div class="tradeoff">clearest grouping, longest window</div>
+      <ul class="pros"><li>+ each control is a single click</li><li>− Settings scrolls with many accounts</li></ul>
+      <button class="pick">Pick B</button>
+    </div>
+    <div class="cell" data-option="C">
+      <div class="stage"><div class="mac"><div class="card">
+        <div class="row"><span class="tile t-green">✓</span><span class="name">Engine</span><span class="sp"></span><span class="btn">Reveal Logs</span><span class="btn">Copy</span></div>
+        <div class="console" style="margin-top:7px">engine   0.6 · child · port 47900 · up 2h
+secrets  ok
+cmd      143 session logs · login found
+Work     ready · last ok 7:26 PM
+Spare    off
+recent   none</div>
+        <div class="row" style="margin-top:7px"><span>Shortcut</span><span class="sp"></span><span class="popup">⌥⌘T</span></div>
+        <div class="row" style="margin-top:5px"><span>Alerts</span><span class="sp"></span><span class="popup">80% · revoked</span></div>
+      </div></div></div>
+      <div class="tag">C · diagnostics first</div>
+      <div class="tradeoff">tally doctor in the window, settings as menus</div>
+      <ul class="pros"><li>+ problems are obvious at once</li><li>− monospace block looks less native</li></ul>
+      <button class="pick">Pick C</button>
+    </div>
+  </div>
+</section>
+
+<!-- 6 · widgets -->
+<section class="group" data-group="widgets">
+  <h2>6 · Widgets: small, medium, large</h2>
+  <p class="constants">Each set covers all three sizes. Every widget lets you pick the account and metric (5 hour, weekly, monthly). Data from the app; no animation; "Open Tally" text when older than 30 minutes.</p>
+  <div class="grid">
+    <div class="cell" data-option="A">
+      <div class="stage"><div class="widgets">
+        <div class="w s"><div class="wlabel">Work · 5h</div><svg viewBox="0 0 100 100" width="76" height="76" style="display:block;margin:6px auto 0"><circle cx="50" cy="50" r="40" fill="none" stroke="#3a3a3e" stroke-width="11"/><circle cx="50" cy="50" r="40" fill="none" stroke="#32d74b" stroke-width="11" stroke-dasharray="156 252" transform="rotate(-90 50 50)" stroke-linecap="round"/><text x="50" y="57" text-anchor="middle" fill="#fff" font-size="22" font-weight="600" font-family="ui-rounded">62%</text></svg><div class="cap" style="text-align:center">out 4:40 PM</div></div>
+        <div class="w m"><div class="row"><span class="wlabel">All accounts</span></div>
+          <div class="row" style="margin-top:10px;gap:14px;justify-content:space-around">
+            <div style="text-align:center"><svg viewBox="0 0 100 100" width="54" height="54"><circle cx="50" cy="50" r="40" fill="none" stroke="#3a3a3e" stroke-width="12"/><circle cx="50" cy="50" r="40" fill="none" stroke="#32d74b" stroke-width="12" stroke-dasharray="156 252" transform="rotate(-90 50 50)"/></svg><div class="cap">Work 62%</div></div>
+            <div style="text-align:center"><svg viewBox="0 0 100 100" width="54" height="54"><circle cx="50" cy="50" r="40" fill="none" stroke="#3a3a3e" stroke-width="12"/><circle cx="50" cy="50" r="40" fill="none" stroke="#ff9f0a" stroke-width="12" stroke-dasharray="221 252" transform="rotate(-90 50 50)"/></svg><div class="cap">Spare 88%</div></div>
+            <div style="text-align:center"><svg viewBox="0 0 100 100" width="54" height="54"><circle cx="50" cy="50" r="40" fill="none" stroke="#3a3a3e" stroke-width="12"/><circle cx="50" cy="50" r="40" fill="none" stroke="#32d74b" stroke-width="12" stroke-dasharray="40 252" transform="rotate(-90 50 50)"/></svg><div class="cap">Side 16%</div></div>
+          </div></div>
+        <div class="w l"><div class="wlabel">Work</div>
+          <div class="row" style="margin-top:10px;gap:12px"><svg viewBox="0 0 100 100" width="84" height="84"><circle cx="50" cy="50" r="40" fill="none" stroke="#3a3a3e" stroke-width="11"/><circle cx="50" cy="50" r="40" fill="none" stroke="#32d74b" stroke-width="11" stroke-dasharray="156 252" transform="rotate(-90 50 50)"/><text x="50" y="57" text-anchor="middle" fill="#fff" font-size="22" font-weight="600" font-family="ui-rounded">62%</text></svg>
+            <div><div class="cap">Weekly 41% · resets Sat</div><div class="cap">Month $28 left · to Dec 18</div><div class="cap">Today $4.89</div></div></div>
+          <div class="chartbars" style="margin-top:14px;height:90px" id="barsW1"></div><div class="cap">30 days · $118</div></div>
+      </div></div>
+      <div class="tag">A · rings</div>
+      <div class="tradeoff">matches the menu bar ring, less exact</div>
+      <ul class="pros"><li>+ readable from across the room</li><li>− weekly and monthly are text only</li></ul>
+      <button class="pick">Pick A</button>
+    </div>
+    <div class="cell" data-option="B">
+      <div class="stage"><div class="widgets">
+        <div class="w s"><div class="wlabel">Work</div><div class="big" style="font-size:40px;margin-top:10px">62<span style="font-size:20px">%</span></div><div class="cap">5 hour · out 4:40</div><div class="bar" style="margin-top:8px"><i style="width:62%"></i></div></div>
+        <div class="w m"><div class="wlabel">Work · GOAT</div>
+          <div class="meters" style="margin-top:12px"><div class="meter"><div class="top">5 hour</div><div class="big" style="font-size:22px">62%</div><div class="bar"><i style="width:62%"></i></div></div><div class="meter"><div class="top">Weekly</div><div class="big" style="font-size:22px">41%</div><div class="bar"><i style="width:41%"></i></div></div><div class="meter"><div class="top">Month</div><div class="big" style="font-size:22px">$28</div><div class="bar"><i style="width:60%"></i></div></div></div></div>
+        <div class="w l"><div class="wlabel">Accounts</div>
+          <div class="list" style="margin-top:8px">
+            <div class="li"><span>Work</span><span class="num">62% · 41%</span><div class="mini-bar"><i style="width:62%;background:var(--green)"></i></div></div>
+            <div class="li"><span>Spare</span><span class="num">88% · 70%</span><div class="mini-bar"><i style="width:88%;background:var(--orange)"></i></div></div>
+            <div class="li"><span>Side</span><span class="num">16% · 9%</span><div class="mini-bar"><i style="width:16%;background:var(--green)"></i></div></div>
+          </div>
+          <div class="row" style="margin-top:14px"><div><div class="cap">Today</div><div class="big" style="font-size:22px">$4.89</div></div><span class="sp"></span><div><div class="cap">This period</div><div class="big" style="font-size:22px">$41.20</div></div></div></div>
+      </div></div>
+      <div class="tag">B · big numbers</div>
+      <div class="tradeoff">exact values, most like the panel</div>
+      <ul class="pros"><li>+ the same readouts as the panel</li><li>− less visual, more to read</li></ul>
+      <button class="pick">Pick B</button>
+    </div>
+    <div class="cell" data-option="C">
+      <div class="stage"><div class="widgets">
+        <div class="w s"><div class="wlabel">Work · 24h</div><div class="big" style="margin-top:4px">62%</div><svg viewBox="0 0 100 40" width="108" height="46"><path d="M0 36 L15 33 L30 30 L45 22 L55 25 L70 14 L85 12 L100 9" fill="none" stroke="#32d74b" stroke-width="2.5"/><path d="M0 36 L15 33 L30 30 L45 22 L55 25 L70 14 L85 12 L100 9 L100 40 L0 40Z" fill="rgba(50,215,75,.18)"/></svg></div>
+        <div class="w m"><div class="row"><span class="wlabel">Spend · 14 days</span><span class="sp"></span><span class="num">$52</span></div><div class="chartbars" style="margin-top:12px;height:76px" id="barsW3"></div></div>
+        <div class="w l"><div class="row"><span class="wlabel">Work · 30 days</span><span class="sp"></span><span class="badge orange">tight</span></div>
+          <div class="chartbars" style="margin-top:10px;height:120px" id="barsW4"></div>
+          <div class="cap" style="margin-top:6px">orange: days the 5 hour cap was hit</div>
+          <div class="row" style="margin-top:10px"><span class="cap">5h 62% · wk 41% · $28 left</span></div></div>
+      </div></div>
+      <div class="tag">C · charts</div>
+      <div class="tradeoff">trend first, today's number second</div>
+      <ul class="pros"><li>+ shows where usage is heading</li><li>− the small size has room for one number</li></ul>
+      <button class="pick">Pick C</button>
+    </div>
+  </div>
+</section>
+
+<footer class="page">
+  <button id="submit">Submit picks</button>
+  <span id="summary">No picks yet.</span>
+  <span class="sp"></span>
+  <span>Last updated 2026-11-29</span>
+  <pre id="payload" hidden style="flex-basis:100%;font:11px ui-monospace,Menlo,monospace;background:#121214;border:1px solid rgba(255,255,255,.1);border-radius:8px;padding:10px;white-space:pre-wrap;user-select:all"></pre>
+</footer>
+
+<script>
+// Hosted copy: no local receiver, so Submit copies the picks as JSON and also shows them below.
+window.submitToClaude = async (payload) => {
+  const text = JSON.stringify(payload, null, 2);
+  const out = document.getElementById("payload");
+  out.textContent = text;
+  out.hidden = false;
+  try { await navigator.clipboard.writeText(text); document.getElementById("summary").textContent = "Copied. Paste it in the chat."; }
+  catch { document.getElementById("summary").textContent = "Copy the JSON below and paste it in the chat."; }
+};
+</script>
+<script>
+(() => {
+  const bars = (id, n, seed, hotEvery) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    let x = seed;
+    for (let i = 0; i < n; i++) {
+      x = (x * 9301 + 49297) % 233280;
+      const b = document.createElement("i");
+      b.style.height = `${18 + (x / 233280) * 82}%`;
+      if (hotEvery && i % hotEvery === hotEvery - 1) b.className = "hot";
+      el.appendChild(b);
+    }
+  };
+  bars("barsA", 30, 7, 9); bars("barsB", 30, 11, 8); bars("barsW1", 30, 5, 0); bars("barsW3", 14, 3, 0); bars("barsW4", 30, 13, 7);
+  const heat = document.getElementById("heatC");
+  let y = 17;
+  for (let i = 0; i < 90; i++) {
+    y = (y * 9301 + 49297) % 233280;
+    const v = y / 233280;
+    const c = document.createElement("i");
+    c.style.background = v > 0.88 ? "#ff9f0a" : `rgba(50,215,75,${(0.12 + v * 0.7).toFixed(2)})`;
+    heat.appendChild(c);
+  }
+
+  const picks = {};
+  const summary = document.getElementById("summary");
+  const render = () => {
+    const parts = Object.entries(picks).map(([g, o]) => `${g}:${o}`);
+    summary.textContent = parts.length ? parts.join("  ") : "No picks yet.";
+  };
+  document.querySelectorAll("section.group").forEach((group) => {
+    group.querySelectorAll(".cell").forEach((cell) => {
+      cell.querySelector(".pick").addEventListener("click", () => {
+        const id = group.dataset.group;
+        const opt = cell.dataset.option;
+        const already = picks[id] === opt;
+        group.querySelectorAll(".cell").forEach((c) => c.classList.remove("picked"));
+        if (already) delete picks[id];
+        else { picks[id] = opt; cell.classList.add("picked"); }
+        render();
+      });
+    });
+  });
+  document.getElementById("submit").addEventListener("click", async () => {
+    const chosen = {};
+    for (const [g, o] of Object.entries(picks)) {
+      const cell = document.querySelector(`section[data-group="${g}"] .cell[data-option="${o}"]`);
+      chosen[g] = { option: o, title: cell.querySelector(".tag").textContent, tradeoff: cell.querySelector(".tradeoff").textContent };
+    }
+    await submitToClaude({ skill: "html-brainstorm-grid", kind: "pick-per-group", data: { picks: chosen, groups: ["card", "usage", "history", "label", "settings", "widgets"] }, version: 1 });
+  });
+})();
+</script>
+</body>
+</html>
