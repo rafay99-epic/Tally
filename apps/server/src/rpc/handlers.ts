@@ -1,4 +1,5 @@
 import {
+  CliInstallFailed,
   DuplicateKey,
   KeyRejected,
   NoCmdLogin,
@@ -121,6 +122,7 @@ export const handlersLayer = TallyRpc.toLayer(
       "settings.update": (patch) => c("settings.update", () => engine.updateSettings(patch)),
       "history.days": ({ id, days }) => c("history.days", () => engine.history(id ?? null, days)),
       export: ({ format, days }) => c("export", () => engine.export(format, days ?? null)),
+      "cli.install": ({ dir }) => c("cli.install", () => engine.installCli(dir ?? null), CliInstallFailed),
       "power.set": ({ awake }) => Effect.sync(() => engine.setAwake(awake)),
     });
   }),

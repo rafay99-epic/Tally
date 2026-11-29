@@ -77,6 +77,9 @@ describe("engine over WebSocket", () => {
     const report = await run((c) => c["engine.doctor"]({}));
     expect(report.accounts[0]).toMatchObject({ label: "Work", secretReadable: true, state: "Ready" });
     expect(report.secretStore.ok).toBe(true);
+    expect(report.logs.bytes).toBeGreaterThan(0);
+    // Tests run under `bun`, not the compiled `tally`, so there is nothing to link.
+    expect(report.cli.binary).toBeNull();
   });
 });
 
@@ -99,7 +102,9 @@ test("wire fixtures", async () => {
     history: { [id]: [{ at: now - 20 * 60_000, used: 1, cap: 4, resetsAt: now + 3_600_000 }] },
   });
   await settle();
-  const snapshot = Schema.encodeSync(Snapshot)(t.engine.snapshot());
+  const live = t.engine.snapshot();
+  // The temp cmd home differs per run; a fixed path keeps the fixture byte-stable.
+  const snapshot = Schema.encodeSync(Snapshot)({ ...live, cmdLogs: { ...live.cmdLogs, path: "/home/me/.commandcode/projects" } });
   const out = join(import.meta.dir, "..", "..", "..", "packages", "contracts", "fixtures");
   mkdirSync(out, { recursive: true });
   writeFileSync(join(out, "snapshot.json"), `${JSON.stringify(snapshot, null, 2)}\n`);

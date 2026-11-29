@@ -62,6 +62,7 @@
         0.5
       ],
       "pace": null,
+      "fiveHourTrend": null,
       "weeklyPace": null,
       "monthlyRunsOutAt": null,
       "planFit": null,
@@ -88,6 +89,7 @@
       },
       "spark": [],
       "pace": null,
+      "fiveHourTrend": null,
       "weeklyPace": null,
       "monthlyRunsOutAt": null,
       "planFit": null,
@@ -109,7 +111,8 @@
     },
     "metric": "fiveHour",
     "showText": true,
-    "forecast": "calm"
+    "forecast": "calm",
+    "freshness": "live"
   },
   "today": {
     "cost": 1.5,
@@ -127,6 +130,10 @@
     "month": []
   },
   "lastTurn": null,
+  "cmdLogs": {
+    "state": "ok",
+    "path": "/home/me/.commandcode/projects"
+  },
   "defaultModel": null,
   "settings": {
     "refreshMinutes": 5,

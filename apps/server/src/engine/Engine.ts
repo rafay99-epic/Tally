@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
-import { statSync } from "node:fs";
+import { readdirSync, statSync } from "node:fs";
+import { dirname, join } from "node:path";
 
 import {
   DuplicateKey,
@@ -42,12 +43,14 @@ import {
   spark,
   summarize,
   summaryText,
+  trend,
   turnsCsv,
   windowView,
   type Room,
   type Turn,
 } from "@tally/core";
 
+import { SYSTEM_BIN, cliBinary, findInstalled, installCli } from "../cli/install.ts";
 import { FetchFailed, type CommandCode } from "../commandcode/CommandCode.ts";
 import type { SpendTotals, Window } from "../commandcode/decode.ts";
 import { scanLogs, type CmdHome } from "../cmd/CmdHome.ts";
@@ -94,6 +97,27 @@ const asSpend = (s: { cost: number; tokensIn: number; tokensOut: number; request
   tokensOut: s.tokensOut,
   requests: s.requests,
 });
+
+/** The label's view of an account's numbers: a failed read keeps older ones on screen. */
+const freshnessOf = (state: AccountState): "live" | "stale" | "offline" =>
+  state._tag !== "Stale" ? "live" : state.problem.kind === "offline" ? "offline" : "stale";
+
+/** Total bytes of the log files and the oldest one's last write. */
+const logsSize = (dir: string): { bytes: number; since: number | null } => {
+  let bytes = 0;
+  let since: number | null = null;
+  try {
+    for (const name of readdirSync(dir)) {
+      const stat = statSync(join(dir, name));
+      if (!stat.isFile()) continue;
+      bytes += stat.size;
+      since = since === null ? stat.mtimeMs : Math.min(since, stat.mtimeMs);
+    }
+  } catch {
+    // No logs folder yet: nothing written.
+  }
+  return { bytes, since: since === null ? null : Math.round(since) };
+};
 
 const pool = async <A>(items: ReadonlyArray<A>, limit: number, work: (item: A) => Promise<void>): Promise<void> => {
   const queue = [...items];
@@ -651,6 +675,7 @@ export class Engine {
         spend: { period: this.deps.store.spend(account.id, "period", 0), today: this.deps.store.spend(account.id, "today", todayStart) },
         spark: spark(samples),
         pace: estimatePace(samples, now),
+        fiveHourTrend: trend(samples, now),
         weeklyPace: estimatePace(this.deps.store.weeklySamples(account.id, now - SPARK_SPAN), now, SPARK_SPAN),
         monthlyRunsOutAt: monthlyRunsOutAt(reading?.monthlyRemaining ?? null, days, now),
         planFit: planFit(days, plan),
@@ -685,13 +710,14 @@ export class Engine {
       roomiest: roomiest(rooms),
       menuBar: menuBar(
         this.currentSettings.labelStyle,
-        focused === null ? null : { ...focused, revoked: problemOfFocused?.kind === "revoked" },
-        enabled.map((v) => ({ ...v, revoked: v.state._tag === "Failed" && v.state.problem.kind === "revoked" })),
+        focused === null ? null : { ...focused, revoked: problemOfFocused?.kind === "revoked", freshness: freshnessOf(focused.state) },
+        enabled.map((v) => ({ ...v, revoked: v.state._tag === "Failed" && v.state.problem.kind === "revoked", freshness: freshnessOf(v.state) })),
       ),
       today: todayCosts.length === 0 ? null : { cost: todayCosts.reduce((a, b) => a + b, 0), counted: todayCosts.length, of: enabled.length },
       models: { today: summarize(spans.today, "model"), week: summarize(spans.week, "model"), month: summarize(spans.month, "model") },
       projects: { today: summarize(spans.today, "project"), week: summarize(spans.week, "project"), month: summarize(spans.month, "project") },
       lastTurn: this.deps.store.lastTurnAt(),
+      cmdLogs: { state: this.deps.cmd.logsState(), path: this.deps.cmd.projects },
       defaultModel: this.deps.cmd.defaultModel(),
       settings: this.currentSettings,
       cmdLogin: { available: loginKey !== null, keyHint: loginKey === null ? null : keyHint(loginKey) },
@@ -719,6 +745,18 @@ export class Engine {
   }
 
   // MARK: Diagnostics
+
+  /** "Install" in Settings: links the `tally` command into `dir` (default `/usr/local/bin`). */
+  installCli(dir: string | null): { path: string } {
+    try {
+      const path = installCli(cliBinary(), dir ?? SYSTEM_BIN);
+      this.deps.log.info("cli", "command installed", { path });
+      return { path };
+    } catch (error) {
+      this.deps.log.warn("cli", "command install failed", { dir: dir ?? SYSTEM_BIN, error: error instanceof Error ? error.message : String(error) });
+      throw error;
+    }
+  }
 
   async doctor(info: EngineInfo, paths: DoctorReport["paths"]): Promise<DoctorReport> {
     const rows = this.deps.store.accounts();
@@ -752,6 +790,8 @@ export class Engine {
     return {
       info,
       uptimeMs: this.now() - this.startedAt,
+      logs: logsSize(dirname(paths.logs)),
+      cli: { installedAt: findInstalled(), binary: cliBinary() },
       awake: this.awake,
       paths,
       database: { bytes, accounts: rows.length, readings: this.deps.store.countReadings(), turns: this.deps.store.countTurns() },

@@ -1,10 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { chmodSync, lstatSync, mkdirSync, readlinkSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { DuplicateKey, KeyRejected, NoCmdLogin } from "@tally/contracts";
+import { CliInstallFailed, DuplicateKey, KeyRejected, NoCmdLogin } from "@tally/contracts";
 
-import { makeEngine, settle, usage } from "./fakes.ts";
+import { findInstalled, installCli } from "../src/cli/install.ts";
+import { makeEngine, settle, tempDir, usage } from "./fakes.ts";
 
 const KEY_A = "user_aaaaaaaaaaaaaaaaaaaaaaaaaaaa1111";
 const KEY_B = "user_bbbbbbbbbbbbbbbbbbbbbbbbbbbb2222";
@@ -85,6 +86,7 @@ describe("refresh policy", () => {
     const a = t.engine.snapshot().accounts[0]!;
     expect(a.state).toEqual({ _tag: "Stale", problem: { kind: "offline", status: null } });
     expect(a.fiveHour?.used).toBe(3);
+    expect(t.engine.snapshot().menuBar).toMatchObject({ _tag: "Window", freshness: "offline" });
   });
 
   test("the subscription is re-read only every 6 hours", async () => {
@@ -187,6 +189,56 @@ describe("cmd logs", () => {
     s = t.engine.snapshot();
     expect(s.models.today.map((m) => m.name)).toEqual(["ox", "glm-5.3-flash"]);
     expect(s.models.today[1]?.turns).toBe(2);
+  });
+
+  test("the snapshot says when the logs folder is missing or refuses Tally", () => {
+    const t = makeEngine();
+    const projects = join(t.cmdRoot, "projects");
+    expect(t.engine.snapshot().cmdLogs).toEqual({ state: "ok", path: projects });
+    chmodSync(projects, 0o000);
+    try {
+      // Root ignores permissions; the check only means something for a normal user.
+      if (process.getuid?.() !== 0) expect(t.engine.snapshot().cmdLogs.state).toBe("denied");
+    } finally {
+      chmodSync(projects, 0o700);
+    }
+    rmSync(projects, { recursive: true });
+    expect(t.engine.snapshot().cmdLogs.state).toBe("missing");
+  });
+});
+
+describe("command line tool", () => {
+  test("links the binary, replaces an old link, refuses a real file, and finds it after", () => {
+    const home = tempDir();
+    const bin = join(home, "app", "tally");
+    mkdirSync(join(home, "app"));
+    writeFileSync(bin, "#!/bin/sh\n", { mode: 0o755 });
+    const path = installCli(bin, "~/.local/bin", home);
+    expect(path).toBe(join(home, ".local", "bin", "tally"));
+    expect(readlinkSync(path)).toBe(bin);
+    expect(findInstalled({ PATH: "" }, home)).toBe(path);
+    rmSync(path);
+    writeFileSync(path, "not a link");
+    expect(() => installCli(bin, "~/.local/bin", home)).toThrow(CliInstallFailed);
+    expect(lstatSync(path).isSymbolicLink()).toBe(false);
+  });
+
+  test("a folder it can't write fails with the reason and a command to run by hand", () => {
+    const dir = join(tempDir(), "locked");
+    mkdirSync(dir, { mode: 0o500 });
+    try {
+      installCli("/Applications/Tally.app/Contents/Helpers/tally", dir);
+      if (process.getuid?.() !== 0) throw new Error("expected a failure");
+    } catch (error) {
+      expect(error).toBeInstanceOf(CliInstallFailed);
+      const failed = error as CliInstallFailed;
+      expect(failed.message).toBe(`${dir} is not writable`);
+      expect(failed.command).toBe(`sudo mkdir -p '${dir}' && sudo ln -sf '/Applications/Tally.app/Contents/Helpers/tally' '${dir}/tally'`);
+    }
+  });
+
+  test("an engine running from source has nothing to link", () => {
+    expect(() => installCli(null, "~/.local/bin", tempDir())).toThrow("runs from source");
   });
 });
 

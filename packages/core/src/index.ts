@@ -89,6 +89,21 @@ export const estimatePace = (samples: ReadonlyArray<Sample>, now: number, lookba
   return { _tag: "CapAt", at: Math.max(capAt, now) };
 };
 
+/**
+ * How much 5 hour use moved over the last hour of readings in the current window, in whole
+ * percentage points ("up 15% in the last hour"). Null until two readings at least four minutes apart.
+ */
+export const trend = (samples: ReadonlyArray<Sample>, now: number, lookback = LOOKBACK): number | null => {
+  const last = samples.at(-1);
+  if (last === undefined || last.cap <= 0) return null;
+  const recent = samples.filter((s) => now - s.at <= lookback && s.cap > 0 && sameWindow(s.resetsAt, last.resetsAt));
+  let start = 0;
+  for (let i = 1; i < recent.length; i++) if (recent[i]!.used < recent[i - 1]!.used) start = i;
+  const first = recent[start];
+  if (first === undefined || last.at - first.at < MINIMUM_SPAN) return null;
+  return Math.round((Math.min(last.used / last.cap, 1) - Math.min(first.used / first.cap, 1)) * 100);
+};
+
 /** Fractions for a sparkline, thinned to at most `points` by taking the max of each bucket. */
 export const spark = (samples: ReadonlyArray<Sample>, points = 96): Array<number> => {
   const fractions = samples.map((s) => (s.cap > 0 ? Math.min(Math.max(s.used / s.cap, 0), 1) : 0));
@@ -126,6 +141,8 @@ export interface LabelAccount {
   readonly weekly: WindowView | null;
   readonly pace: Pace | null;
   readonly weeklyPace: Pace | null;
+  /** Whether the numbers are the latest read (`live`) or kept from before a failed one. */
+  readonly freshness: "live" | "stale" | "offline";
 }
 
 const forecastOf = (window: WindowView, pace: Pace | null): "calm" | "willCap" | "atCap" =>
@@ -156,6 +173,7 @@ export const menuBar = (style: LabelStyle, focused: LabelAccount | null, enabled
     metric: weekly ? "weekly" : "fiveHour",
     showText: style !== "ring",
     forecast: forecastOf(window, weekly ? subject.weeklyPace : subject.pace),
+    freshness: subject.freshness,
   };
 };
 

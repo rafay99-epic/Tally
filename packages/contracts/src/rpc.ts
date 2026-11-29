@@ -11,6 +11,15 @@ export class DuplicateKey extends Schema.TaggedError<DuplicateKey>()("DuplicateK
 export class NotFound extends Schema.TaggedError<NotFound>()("NotFound", { account: AccountId }) {}
 /** The OS secret store (Keychain, Credential Manager, Secret Service) refused a read or write. */
 export class SecretStoreError extends Schema.TaggedError<SecretStoreError>()("SecretStoreError", { message: Schema.String }) {}
+/**
+ * Linking `tally` into `dir` failed. `command` is the shell line that does it by hand (with sudo
+ * for a system folder), or null when there is nothing to link.
+ */
+export class CliInstallFailed extends Schema.TaggedError<CliInstallFailed>()("CliInstallFailed", {
+  message: Schema.String,
+  dir: Schema.String,
+  command: Schema.NullOr(Schema.String),
+}) {}
 /** `~/.commandcode/auth.json` has no key. */
 export class NoCmdLogin extends Schema.TaggedError<NoCmdLogin>()("NoCmdLogin", {}) {}
 
@@ -117,6 +126,15 @@ export const TallyRpc = RpcGroup.make(
   Rpc.make("export", {
     payload: { format: Schema.Literals(["daily", "turns", "summary"]), days: Schema.optionalKey(Schema.NullOr(Schema.Number)) },
     success: Schema.String,
+  }),
+  /**
+   * Links the `tally` command into `dir` (default `/usr/local/bin`; `~` expands). Returns the link's
+   * path. Not on Windows yet.
+   */
+  Rpc.make("cli.install", {
+    payload: { dir: Schema.optionalKey(Schema.NullOr(Schema.String)) },
+    success: Schema.Struct({ path: Schema.String }),
+    error: CliInstallFailed,
   }),
   /** Sleep and wake come from the shell, so the engine needs no OS power APIs. */
   Rpc.make("power.set", { payload: { awake: Schema.Boolean } }),

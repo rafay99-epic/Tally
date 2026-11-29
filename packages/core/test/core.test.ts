@@ -1,8 +1,19 @@
 import { describe, expect, test } from "bun:test";
 
-import { defaultLabel, estimatePace, keyHint, menuBar, monthlyRunsOutAt, monthlyWindow, planFit, planView, projectName, rollUp, roomiest, spark, summarize, toCsv, type Sample, type Turn } from "../src/index.ts";
+import { defaultLabel, estimatePace, keyHint, menuBar, monthlyRunsOutAt, monthlyWindow, planFit, planView, projectName, rollUp, roomiest, spark, summarize, toCsv, trend, type Sample, type Turn } from "../src/index.ts";
 
 const sample = (minutes: number, used: number, resetsAt: number | null = null, cap = 100): Sample => ({ at: minutes * 60_000, used, cap, resetsAt });
+
+describe("trend", () => {
+  const sample = (minute: number, used: number, resetsAt: number | null = null): Sample => ({ at: minute * 60_000, used, cap: 100, resetsAt });
+  test("percentage points gained over the last hour of the current window", () => {
+    expect(trend([sample(0, 10), sample(30, 20), sample(70, 35)], 70 * 60_000)).toBe(15);
+    // A reset (use dropping) starts the window over.
+    expect(trend([sample(40, 90), sample(50, 5), sample(60, 12)], 60 * 60_000)).toBe(7);
+    expect(trend([sample(0, 10), sample(2, 12)], 2 * 60_000)).toBeNull();
+    expect(trend([], 0)).toBeNull();
+  });
+});
 
 describe("pace", () => {
   test("climbing use reaches the cap before reset", () => {
@@ -95,6 +106,7 @@ describe("features", () => {
     weekly: w(weekly),
     pace: capAt === null ? null : ({ _tag: "CapAt", at: capAt } as const),
     weeklyPace: null,
+    freshness: "live" as const,
   });
 
   test("label styles pick the metric and account", () => {
@@ -115,6 +127,11 @@ describe("features", () => {
     expect(menuBar("nextCap", later, [later, soon, revoked])).toMatchObject({ account: "soon", forecast: "willCap" });
     expect(menuBar("nextCap", soon, [soon, acct("full", 1)])).toMatchObject({ account: "full", forecast: "atCap" });
     expect(menuBar("nextCap", revoked, [revoked])).toEqual({ _tag: "Revoked", account: "gone" as never });
+  });
+
+  test("the label carries whether its numbers are live", () => {
+    const offline = { ...acct("a", 0.4), freshness: "offline" as const };
+    expect(menuBar("focused", offline, [offline])).toMatchObject({ freshness: "offline" });
   });
 
   test("rollups keep the latest spend, the peaks, and count cap hits on the way up", () => {

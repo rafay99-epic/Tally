@@ -119,6 +119,8 @@ export const AccountView = Schema.Struct({
   /** Last 24 h of 5 hour fractions (0...1), oldest first, at most 96 points. */
   spark: Schema.Array(Schema.Number),
   pace: Schema.NullOr(Pace),
+  /** Change in 5 hour use over the last hour, in percentage points; null without enough readings. */
+  fiveHourTrend: Schema.NullOr(Schema.Number),
   /** Where the weekly window is heading, from the last day of readings. */
   weeklyPace: Schema.NullOr(Pace),
   /** When monthly credits run out at the last 7 days' average spend; null without enough history. */
@@ -145,6 +147,9 @@ export const UsageRow = Schema.Struct({
   costPerTurn: Schema.Number,
 });
 export type UsageRow = typeof UsageRow.Type;
+
+export const CmdLogsState = Schema.Literals(["ok", "missing", "denied", "blocked"]);
+export type CmdLogsState = typeof CmdLogsState.Type;
 
 export const Breakdown = Schema.Struct({
   today: Schema.Array(UsageRow),
@@ -173,6 +178,8 @@ export const MenuBar = Schema.Union([
     showText: Schema.Boolean,
     /** The template label adds an hourglass for `willCap` and a bolt for `atCap`. */
     forecast: Schema.Literals(["calm", "willCap", "atCap"]),
+    /** `stale`: the last read failed and these are older numbers; `offline`: it failed for lack of a network. */
+    freshness: Schema.Literals(["live", "stale", "offline"]),
   }),
 ]);
 export type MenuBar = typeof MenuBar.Type;
@@ -224,6 +231,11 @@ export const Snapshot = Schema.Struct({
   models: Breakdown,
   projects: Breakdown,
   lastTurn: Schema.NullOr(Millis),
+  /**
+   * Whether the `cmd` session logs (`path`) can be read: `missing` when the folder doesn't exist,
+   * `denied` when its file permissions refuse Tally, `blocked` when the OS privacy settings do.
+   */
+  cmdLogs: Schema.Struct({ state: CmdLogsState, path: Schema.String }),
   defaultModel: Schema.NullOr(Schema.String),
   settings: Settings,
   cmdLogin: Schema.Struct({ available: Schema.Boolean, keyHint: Schema.NullOr(Schema.String) }),
