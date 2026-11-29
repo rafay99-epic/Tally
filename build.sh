@@ -32,6 +32,8 @@ cp "$BINARY" "$APP/Contents/MacOS/Tally"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
 # App icon, rendered by Scripts/make-icon.swift (re-run it to change the design).
 cp "Resources/$ICON" "$APP/Contents/Resources/AppIcon.icns"
+# GPL-3.0: the license travels with the binary, so anyone passing the DMG on passes it too.
+cp LICENSE "$APP/Contents/Resources/LICENSE"
 
 # Version is 0.<commit count>, as in Vitals. Dev appends -dev and stamps branch@sha, which
 # Settings shows, so it is clear which checkout is running.
