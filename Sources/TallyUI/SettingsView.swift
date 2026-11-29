@@ -56,7 +56,10 @@ public struct SettingsView: View {
                 .frame(width: 52, height: 52)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
-                Text("Settings").font(.system(size: 22, weight: .bold))
+                HStack(spacing: 7) {
+                    Text("Settings").font(.system(size: 22, weight: .bold))
+                    ChannelBadge()
+                }
                 Text(summary).font(.callout).foregroundStyle(.secondary).monospacedDigit()
             }
             Spacer()
@@ -156,10 +159,18 @@ public struct SettingsView: View {
 
     // MARK: About
 
+    /// "Tally 0.3", or "Tally Dev 0.3-dev · main@1a2b3c4" so a dev build names its checkout.
+    private var versionLine: String {
+        let line = "\(AppInfo.name) \(AppInfo.version)"
+        return AppInfo.buildInfo.map { "\(line) · \($0)" } ?? line
+    }
+
     private var aboutCard: some View {
         HStack(spacing: 10) {
-            Text("Tally \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")")
+            Text(versionLine)
                 .font(.caption.weight(.medium))
+                .monospacedDigit()
+                .textSelection(.enabled)
             Text("Reads usage with your API keys. Keys stay in your Keychain.")
                 .font(.caption)
                 .foregroundStyle(.secondary)

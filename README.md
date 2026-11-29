@@ -19,7 +19,7 @@ swift test         # parser and state tests
 ./dev.sh           # build and run "Tally Dev" (own bundle id, settings and Keychain items)
 ./build.sh         # build/Tally.app
 ./make-dmg.sh      # build/Tally.dmg
-swift Scripts/make-icon.swift   # re-render Resources/AppIcon.icns (styles: tally, rings, gauge)
+swift Scripts/make-icon.swift   # re-render Resources/AppIcon.icns (`dev` renders AppIcon-dev.icns)
 ```
 
 `./dev.sh --args --show-panel` or `--show-settings` opens that surface on launch.

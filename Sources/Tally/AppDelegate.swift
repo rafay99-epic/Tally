@@ -1,6 +1,7 @@
 import AppKit
 import TallyServices
 import TallyState
+import TallyUI
 
 /// Builds the object graph once and wires it to AppKit. The only place live services are created.
 @MainActor
@@ -22,6 +23,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        NSApp.mainMenu = MainMenu.make(target: self)
         // Created after launch: a status item made while NSApplication is still starting
         // can end up with a zero-height window.
         statusItem = StatusItemController(accounts: accounts, usage: usage, models: models, windows: windows)
@@ -57,6 +59,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             try? await Task.sleep(for: .seconds(10))
             self?.usage.start()
         }
+    }
+
+    // MARK: Main menu
+
+    @objc func showAbout(_ sender: Any?) {
+        NSApp.activate()
+        // Shows "Version 0.3", or "Version 0.3-dev (main@1a2b3c4)" on a dev build.
+        NSApp.orderFrontStandardAboutPanel(options: [
+            .applicationVersion: AppInfo.version,
+            .version: AppInfo.buildInfo ?? "",
+        ])
+    }
+
+    @objc func showSettings(_ sender: Any?) {
+        statusItem?.openSettings()
+    }
+
+    @objc func checkNow(_ sender: Any?) {
+        Task { await usage.refresh() }
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {

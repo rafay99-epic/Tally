@@ -33,7 +33,7 @@ final class WindowController: NSObject, NSWindowDelegate {
             let view = OnboardingView(accounts: accounts, usage: usage, appIcon: appIcon) { [weak self] in
                 self?.onboarding?.close()
             }
-            onboarding = window("Welcome to Tally", view.environment(usage))
+            onboarding = window("Welcome to \(AppInfo.name)", view.environment(usage))
         }
         present(onboarding)
     }
@@ -44,10 +44,13 @@ final class WindowController: NSObject, NSWindowDelegate {
                 .environment(accounts)
                 .environment(usage)
                 .environment(loginItem)
-            settings = window("Tally Settings", view)
+            settings = window("\(AppInfo.name) Settings", view)
         }
         present(settings)
     }
+
+    /// Whether onboarding or Settings is on screen.
+    var hasOpenWindow: Bool { [onboarding, settings].contains { $0?.isVisible == true } }
 
     private var appIcon: Image { Image(nsImage: NSApp.applicationIconImage) }
 
