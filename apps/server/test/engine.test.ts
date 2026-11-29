@@ -228,3 +228,14 @@ describe("large cmd logs", () => {
     expect(t.store.countTurns()).toBe(count + 1);
   });
 });
+
+describe("concurrent adds", () => {
+  test("the same key added twice at once makes one account", async () => {
+    const t = makeEngine();
+    t.api.answers.set(KEY_A, usage());
+    const results = await Promise.allSettled([t.engine.add(KEY_A), t.engine.add(KEY_A)]);
+    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    expect(results.find((r) => r.status === "rejected")?.reason).toBeInstanceOf(DuplicateKey);
+    expect(t.store.accounts()).toHaveLength(1);
+  });
+});

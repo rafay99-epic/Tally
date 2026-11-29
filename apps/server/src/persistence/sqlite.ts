@@ -61,6 +61,7 @@ export const MIGRATIONS: ReadonlyArray<Migration> = [
       CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
     `,
   },
+  { id: 2, sql: "CREATE UNIQUE INDEX accounts_fingerprint ON accounts(fingerprint)" },
 ];
 
 const PRAGMAS = [

@@ -111,6 +111,8 @@ export class Engine {
   awake = true;
   private readonly statuses = new Map<string, Status>();
   private readonly inFlight = new Set<string>();
+  /** Fingerprints of keys being added or swapped in right now, so two calls can't both pass the duplicate check. */
+  private readonly claimed = new Set<string>();
   private readonly changeListeners = new Set<() => void>();
   private readonly nudgeListeners = new Set<() => void>();
   private readonly eventListeners = new Set<(event: EngineEvent) => void>();
@@ -376,12 +378,33 @@ export class Engine {
   /** Validates, saves the key, and shows the account straight away from the check's reading. */
   async add(rawKey: string, label?: string): Promise<AccountView> {
     const key = rawKey.trim();
-    const probe = await this.probe(key);
-    if (probe.duplicateOf !== null) throw new DuplicateKey({ account: probe.duplicateOf });
-    const id = newAccountId();
-    await this.saveKey(id, key);
-    const name = label?.trim() || probe.suggestedLabel;
-    this.deps.store.insertAccount({ id, label: name, keyHint: probe.keyHint, fingerprint: fingerprint(key), enabled: true }, this.now());
+    const print = fingerprint(key);
+    return this.claim(print, async () => {
+      const probe = await this.probe(key);
+      if (probe.duplicateOf !== null) throw new DuplicateKey({ account: probe.duplicateOf });
+      const id = newAccountId();
+      await this.saveKey(id, key);
+      const name = label?.trim() || probe.suggestedLabel;
+      this.deps.store.insertAccount({ id, label: name, keyHint: probe.keyHint, fingerprint: print, enabled: true }, this.now());
+      return this.finishAdd(id, name, probe);
+    });
+  }
+
+  /** Runs `work` while holding a key's fingerprint; a second add or replace of the same key fails as a duplicate. */
+  private async claim<A>(print: string, work: () => Promise<A>): Promise<A> {
+    if (this.claimed.has(print)) {
+      const existing = this.deps.store.accounts().find((a) => a.fingerprint === print);
+      throw new DuplicateKey({ account: (existing?.id ?? "") as AccountId });
+    }
+    this.claimed.add(print);
+    try {
+      return await work();
+    } finally {
+      this.claimed.delete(print);
+    }
+  }
+
+  private finishAdd(id: string, name: string, probe: Probe & { readonly usage: Reading }): AccountView {
     this.statuses.set(id, { kind: "ready", reading: probe.usage });
     this.deps.store.addReading(id, probe.usage);
     this.deps.store.markSuccess(id, probe.usage.at);
@@ -418,6 +441,10 @@ export class Engine {
   private async replaceKey(account: AccountRow, key: string): Promise<void> {
     const print = fingerprint(key);
     if (print === account.fingerprint) return;
+    await this.claim(print, () => this.swapKey(account, key, print));
+  }
+
+  private async swapKey(account: AccountRow, key: string, print: string): Promise<void> {
     const other = this.deps.store.accounts().find((a) => a.fingerprint === print && a.id !== account.id);
     if (other !== undefined) throw new DuplicateKey({ account: other.id as AccountId });
     const probe = await this.probe(key);
