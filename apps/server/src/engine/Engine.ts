@@ -216,8 +216,9 @@ export class Engine {
   private async read(requested: ReadonlyArray<string>, full: boolean): Promise<void> {
     const ids = requested.filter((id) => !this.inFlight.has(id));
     const started = this.now();
-    // Only a refresh that sends requests counts as "Updated".
-    if (full && ids.length > 0) this.lastRefresh = started;
+    // Any full refresh counts as "Updated", even with nothing to read (every account off or
+    // revoked); otherwise the panel would say "never" and re-run on every open.
+    if (full) this.lastRefresh = started;
     if (full) this.scan(started);
     if (ids.length === 0) {
       this.changed();
