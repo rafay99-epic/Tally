@@ -12,6 +12,8 @@ public protocol UpdateProviding: Sendable {
 
 public enum UpdateError: Error, Equatable, Sendable {
     case offline
+    /// The request was cancelled, usually because automatic checks were turned off.
+    case cancelled
     case server(Int)
     case unreadable
     /// Running from the DMG or a quarantined Downloads copy, which macOS won't let us replace.
@@ -24,6 +26,7 @@ public enum UpdateError: Error, Equatable, Sendable {
     public var message: String {
         switch self {
         case .offline: "Couldn't reach GitHub. Check your connection and try again."
+        case .cancelled: "Cancelled."
         case .server(let code): "GitHub answered with an error (HTTP \(code)). Try again later."
         case .unreadable: "GitHub's answer didn't look like a release. Try again later."
         case .notInstalled: "Move Tally to your Applications folder, open it from there, then update."
@@ -36,6 +39,8 @@ public enum UpdateError: Error, Equatable, Sendable {
     /// No connection is `.offline`; anything else keeps the system's own reason.
     init(_ error: any Error) {
         switch (error as? URLError)?.code {
+        case .cancelled:
+            self = .cancelled
         case .notConnectedToInternet, .networkConnectionLost, .cannotFindHost, .cannotConnectToHost, .timedOut, .dnsLookupFailed:
             self = .offline
         default:
@@ -167,6 +172,9 @@ public struct GitHubUpdates: UpdateProviding {
         try process.run()
         if done.wait(timeout: .now() + 60) == .timedOut {
             process.terminate()
+            // Let it exit before the caller cleans up, or a late `attach` could mount after the
+            // `detach` already ran.
+            _ = done.wait(timeout: .now() + 5)
             throw ToolError(errorDescription: "\(tool) took too long")
         }
         guard process.terminationStatus == 0 else {

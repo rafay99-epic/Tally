@@ -8,12 +8,20 @@ import TallyServices
 actor FakeUpdates: UpdateProviding {
     var latestAnswer: Result<Release?, UpdateError> = .success(nil)
     var installAnswer: Result<Void, UpdateError> = .success(())
+    /// `latest` waits until its task is cancelled, like a request still in flight.
+    var hangs = false
     private(set) var installed: [Release] = []
 
     func set(latest: Result<Release?, UpdateError>) { latestAnswer = latest }
     func set(install: Result<Void, UpdateError>) { installAnswer = install }
+    func set(hangs: Bool) { self.hangs = hangs }
 
-    func latest() async throws(UpdateError) -> Release? { try latestAnswer.get() }
+    func latest() async throws(UpdateError) -> Release? {
+        if hangs {
+            do { try await Task.sleep(for: .seconds(30)) } catch { throw .cancelled }
+        }
+        return try latestAnswer.get()
+    }
 
     func install(_ release: Release, replacing bundle: URL) async throws(UpdateError) {
         installed.append(release)
@@ -81,13 +89,32 @@ actor FakeUpdates: UpdateProviding {
         #expect(await feed.installed == [release, release])
     }
 
-    @Test func `says how to finish when Tally can't restart itself`() async {
+    @Test func `stops offering the release once installed, even if Tally can't restart`() async {
         await feed.set(latest: .success(release))
         let updater = updater { false }
         await updater.check()
         await updater.install()
-        #expect(updater.status == .failed("Tally 0.5 is installed. Quit Tally and open it again to finish."))
-        #expect(!updater.isBusy)
+        #expect(updater.status == .restartNeeded(release))
+        await updater.check()
+        #expect(updater.status == .restartNeeded(release))
+    }
+
+    @Test func `turning automatic checks off mid-check goes back to idle`() async throws {
+        await feed.set(hangs: true)
+        let updater = updater()
+        updater.start()
+        for _ in 0..<100 where updater.status != .checking { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(updater.status == .checking)
+        updater.checksAutomatically = false
+        for _ in 0..<100 where updater.status == .checking { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(updater.status == .idle)
+    }
+
+    @Test func `a check failure reads as a check failure`() async {
+        await feed.set(latest: .failure(.failed("TLS error")))
+        let updater = updater()
+        await updater.check()
+        #expect(updater.status == .failed("Couldn't check for updates: TLS error"))
     }
 
     @Test func `remembers the automatic check setting`() {

@@ -14,6 +14,9 @@ public final class Updater {
         case upToDate
         case available(Release)
         case installing(Release)
+        /// On disk, but Tally couldn't restart itself. No more checks until it does: this
+        /// process still reports the old version and would offer the same release again.
+        case restartNeeded(Release)
         case failed(String)
     }
 
@@ -65,7 +68,7 @@ public final class Updater {
 
     public var isBusy: Bool {
         switch status {
-        case .checking, .installing: true
+        case .checking, .installing, .restartNeeded: true
         default: false
         }
     }
@@ -78,8 +81,13 @@ public final class Updater {
         loop = Task { [weak self] in
             while !Task.isCancelled {
                 await self?.check()
-                let failed = if case .failed = self?.status { true } else { false }
-                try? await Task.sleep(for: failed ? Self.retryInterval : Self.checkInterval)
+                let delay: Duration = switch self?.status {
+                case .failed: Self.retryInterval
+                // Skipped because an earlier check is still finishing (checks just turned back on).
+                case .checking: .seconds(5)
+                default: Self.checkInterval
+                }
+                try? await Task.sleep(for: delay)
             }
         }
     }
@@ -98,8 +106,15 @@ public final class Updater {
                 status = .upToDate
             }
         } catch {
-            // Cancelled by turning automatic checks off: not a failure worth showing.
-            status = pending.map(Status.available) ?? (Task.isCancelled ? .idle : .failed(error.message))
+            if let pending {
+                status = .available(pending)
+            } else if error == .cancelled || Task.isCancelled {
+                status = .idle // automatic checks turned off mid-check: nothing to show
+            } else if case .failed(let reason) = error {
+                status = .failed("Couldn't check for updates: \(reason)")
+            } else {
+                status = .failed(error.message)
+            }
         }
     }
 
@@ -117,7 +132,8 @@ public final class Updater {
             return
         }
         if !relaunch() {
-            status = .failed("Tally \(release.version) is installed. Quit Tally and open it again to finish.")
+            status = .restartNeeded(release)
+            loop?.cancel()
         }
     }
 }

@@ -24,6 +24,12 @@ import TallyModels
         #expect(throws: UpdateError.unreadable) { try GitHubUpdates.decodeLatest(Data(#"{"message":"rate limited"}"#.utf8)) }
     }
 
+    @Test func `maps transport errors`() {
+        #expect(UpdateError(URLError(.notConnectedToInternet)) == .offline)
+        #expect(UpdateError(URLError(.cancelled)) == .cancelled)
+        if case .failed = UpdateError(URLError(.secureConnectionFailed)) {} else { Issue.record("expected .failed") }
+    }
+
     @Test func `compares versions numerically`() {
         let release = { Release(version: $0, dmgURL: URL(string: "https://example.com")!) }
         #expect(release("0.10").isNewer(than: "0.9"))

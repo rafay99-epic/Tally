@@ -144,10 +144,12 @@ public struct UsagePanel: View {
             }
             .padding(10)
             .insetCard(fill: 0.4, border: 0.4, cornerRadius: 10)
-        case .installing(let release):
+        case .installing(let release), .restartNeeded(let release):
             HStack(spacing: 8) {
                 Image(systemName: "arrow.down.circle").foregroundStyle(.secondary)
-                Text("Installing \(release.version). Tally will restart in a moment.")
+                Text(updater.status == .installing(release)
+                     ? "Installing \(release.version). Tally will restart in a moment."
+                     : "Tally \(release.version) is installed. Quit and open Tally to finish.")
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
                 Spacer()
