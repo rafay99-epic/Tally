@@ -10,7 +10,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let usage: UsageStore
     private let models = ModelUsageStore()
     private let loginItem = LoginItem()
-    private lazy var windows = WindowController(accounts: accounts, usage: usage, loginItem: loginItem)
+    private let updater: Updater
+    private lazy var windows = WindowController(accounts: accounts, usage: usage, loginItem: loginItem, updater: updater)
     private var statusItem: StatusItemController?
     private var sleepObservers: [NSObjectProtocol] = []
 
@@ -19,6 +20,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let prefs = PreferencesStore()
         accounts = AccountStore(keys: keys, prefs: prefs)
         usage = UsageStore(accounts: accounts, fetcher: CommandCodeAPI(), keys: keys, prefs: prefs, history: HistoryFile())
+        // Release builds only: dev builds and `swift run` have no published version to move to.
+        updater = Updater(
+            provider: GitHubUpdates(), prefs: prefs, currentVersion: AppInfo.version,
+            isEnabled: !AppInfo.isDev && !AppInfo.version.isEmpty, bundle: Bundle.main.bundleURL,
+            relaunch: Self.relaunch
+        )
         super.init()
     }
 
@@ -26,8 +33,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.mainMenu = MainMenu.make(target: self)
         // Created after launch: a status item made while NSApplication is still starting
         // can end up with a zero-height window.
-        statusItem = StatusItemController(accounts: accounts, usage: usage, models: models, windows: windows)
+        statusItem = StatusItemController(accounts: accounts, usage: usage, models: models, updater: updater, windows: windows)
         usage.start()
+        updater.start()
 
         // No polling while the Mac sleeps. On wake, give Wi-Fi a few seconds to reconnect before
         // the first read, or every account would come back "Offline" until the next tick.
@@ -78,6 +86,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc func checkNow(_ sender: Any?) {
         Task { await usage.refresh() }
+    }
+
+    /// Opens Settings, where the Updates card shows the result.
+    @objc func checkForUpdates(_ sender: Any?) {
+        statusItem?.openSettings()
+        Task { await updater.check() }
+    }
+
+    /// Opens the freshly installed copy a moment after this one quits.
+    private static func relaunch() {
+        let opener = Process()
+        opener.executableURL = URL(fileURLWithPath: "/bin/zsh")
+        // The path goes in as $0, never into the script, so a quote in it can't inject.
+        opener.arguments = ["-c", "sleep 1; exec /usr/bin/open \"$0\"", Bundle.main.bundlePath]
+        try? opener.run()
+        NSApp.terminate(nil)
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {

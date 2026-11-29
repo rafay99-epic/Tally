@@ -13,13 +13,15 @@ final class WindowController: NSObject {
     private let accounts: AccountStore
     private let usage: UsageStore
     private let loginItem: LoginItem
+    private let updater: Updater
     private var onboarding: NSWindow?
     private var settings: NSWindow?
 
-    init(accounts: AccountStore, usage: UsageStore, loginItem: LoginItem) {
+    init(accounts: AccountStore, usage: UsageStore, loginItem: LoginItem, updater: Updater) {
         self.accounts = accounts
         self.usage = usage
         self.loginItem = loginItem
+        self.updater = updater
         super.init()
         // Every window, not just ours: the About panel is AppKit's and has no delegate we set.
         NotificationCenter.default.addObserver(self, selector: #selector(windowWillClose(_:)),
@@ -48,6 +50,7 @@ final class WindowController: NSObject {
                 .environment(accounts)
                 .environment(usage)
                 .environment(loginItem)
+                .environment(updater)
             settings = window("\(AppInfo.name) Settings", view)
         }
         present(settings)
