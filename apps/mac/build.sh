@@ -2,8 +2,9 @@
 # Builds Tally.app from scratch. Usage: ./build.sh
 #   TALLY_CHANNEL=stable (default) → Tally.app       com.syntaxlabtechnology.tally
 #   TALLY_CHANNEL=dev              → "Tally Dev.app" com.syntaxlabtechnology.tally.dev
-# The channels install side by side with separate settings and Keychain items. Dev gets its own
-# icon, an orange menu bar ring and a DEV badge, so the two never look alike.
+# The channels install side by side with separate settings, Keychain items and widget app groups.
+# Dev gets its own icon, an orange menu bar ring and a DEV badge, so the two never look alike.
+# The widget extension ships inside as Contents/PlugIns/TallyWidgets.appex.
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -35,7 +36,13 @@ ENGINE="../cli/dist/tally"
 
 echo "Compiling arm64…  [channel: $CHANNEL]"
 swift build -c release --arch arm64
-BINARY="$(swift build --show-bin-path -c release --arch arm64)/Tally"
+BIN="$(swift build --show-bin-path -c release --arch arm64)"
+BINARY="$BIN/Tally"
+
+# macOS app groups are team-prefixed and need no provisioning profile. The app writes widget.json
+# there; the sandboxed widget extension reads it.
+TEAM="MGH5K382YN"
+GROUP="$TEAM.$BUNDLE_ID"
 
 APP="build/$APP_NAME.app"
 rm -rf "$APP"
@@ -65,7 +72,48 @@ SCHEME="tally"; [[ "$CHANNEL" == "dev" ]] && SCHEME="tally-dev"
   -c "Add :CFBundleURLTypes:0:CFBundleURLName string $BUNDLE_ID" \
   -c "Add :CFBundleURLTypes:0:CFBundleURLSchemes array" -c "Add :CFBundleURLTypes:0:CFBundleURLSchemes:0 string $SCHEME" \
   "$APP/Contents/Info.plist"
+"$PB" -c "Add :TallyAppGroup string $GROUP" "$APP/Contents/Info.plist"
 echo "Version $VERSION  ($APP_NAME · $BUNDLE_ID)"
+
+# The widget extension. SwiftPM builds it as a plain executable (TallyWidgets); this wraps it in
+# an .appex with its own Info.plist and the App Intents metadata Xcode would normally extract,
+# which the widget edit sheet reads.
+APPEX="$APP/Contents/PlugIns/TallyWidgets.appex"
+mkdir -p "$APPEX/Contents/MacOS" "$APPEX/Contents/Resources"
+cp "$BIN/TallyWidgets" "$APPEX/Contents/MacOS/TallyWidgets"
+cp Resources/TallyWidgets-Info.plist "$APPEX/Contents/Info.plist"
+"$PB" -c "Set :CFBundleIdentifier $BUNDLE_ID.widgets" -c "Set :CFBundleShortVersionString $VERSION" \
+  -c "Set :CFBundleVersion $VERSION" -c "Set :TallyAppGroup $GROUP" -c "Set :TallyURLScheme $SCHEME" \
+  -c "Set :CFBundleDisplayName $APP_NAME" "$APPEX/Contents/Info.plist"
+
+echo "Extracting widget App Intents metadata…"
+INTENTS="$(mktemp -d)"
+SDK="$(xcrun --sdk macosx --show-sdk-path)"
+TOOLCHAIN="$DEVELOPER_DIR_PATH/Toolchains/XcodeDefault.xctoolchain"
+# A type-checking pass that records the intents' compile-time values; it emits nothing that ships.
+xcrun swiftc -wmo -parse-as-library -emit-module -emit-module-path "$INTENTS/TallyWidgets.swiftmodule" \
+  -module-name TallyWidgets -target arm64-apple-macos15.0 -sdk "$SDK" -swift-version 6 -I "$BIN" -I "$BIN/Modules" \
+  -emit-const-values-path "$INTENTS/TallyWidgets.swiftconstvalues" \
+  -Xfrontend -const-gather-protocols-file -Xfrontend "$PWD/Resources/app-intents-protocols.json" \
+  Sources/TallyWidgets/*.swift
+print -l "$PWD"/Sources/TallyWidgets/*.swift > "$INTENTS/sources"
+print -l "$INTENTS/TallyWidgets.swiftconstvalues" > "$INTENTS/constvalues"
+: > "$INTENTS/none"
+xcrun appintentsmetadataprocessor --toolchain-dir "$TOOLCHAIN" --module-name TallyWidgets --sdk-root "$SDK" \
+  --xcode-version "$(xcodebuild -version | sed -n 's/^Build version //p')" --platform-family macOS --deployment-target 15.0 \
+  --bundle-identifier "$BUNDLE_ID.widgets" --output "$APPEX/Contents/Resources" --target-triple arm64-apple-macos15.0 \
+  --binary-file "$APPEX/Contents/MacOS/TallyWidgets" --source-file-list "$INTENTS/sources" \
+  --metadata-file-list "$INTENTS/none" --static-metadata-file-list "$INTENTS/none" \
+  --swift-const-vals-list "$INTENTS/constvalues" --compile-time-extraction --deployment-aware-processing \
+  --no-app-shortcuts-localization --force 2>&1 | grep -v "^[0-9-]* [0-9:.]* appintentsmetadataprocessor" || true
+rm -rf "$INTENTS"
+[[ -f "$APPEX/Contents/Resources/Metadata.appintents/extract.actionsdata" ]] \
+  || { echo "App Intents metadata missing from the widget extension." >&2; exit 1; }
+
+# Entitlements with this channel's app group.
+ENTITLEMENTS="$(mktemp -d)"
+cp Resources/Tally.entitlements Resources/TallyWidgets.entitlements "$ENTITLEMENTS/"
+for f in "$ENTITLEMENTS"/*.entitlements; do "$PB" -c "Set :com.apple.security.application-groups:0 $GROUP" "$f"; done
 
 # Signing. Keychain "Always Allow" is granted to the app's signing identity. An ad-hoc signature
 # is a hash of the binary, so every rebuild would look like a new app and ask for the API keys
@@ -85,6 +133,9 @@ TIMESTAMP="--timestamp=none"
 # follows identifier + team, so every build reads the keys the previous one saved.
 codesign --force --options runtime "$TIMESTAMP" --entitlements Resources/engine.entitlements \
   --identifier "$BUNDLE_ID.engine" --sign "$SIGN_IDENTITY" "$APP/Contents/Helpers/tally"
-codesign --force --options runtime "$TIMESTAMP" --sign "$SIGN_IDENTITY" "$APP"
+codesign --force --options runtime "$TIMESTAMP" --entitlements "$ENTITLEMENTS/TallyWidgets.entitlements" \
+  --sign "$SIGN_IDENTITY" "$APPEX"
+codesign --force --options runtime "$TIMESTAMP" --entitlements "$ENTITLEMENTS/Tally.entitlements" --sign "$SIGN_IDENTITY" "$APP"
+rm -rf "$ENTITLEMENTS"
 echo "Signed: $(codesign -dr - "$APP" 2>&1 | sed -n 's/^#* *designated => //p' | cut -c1-90)"
 echo "Done → $PWD/$APP"

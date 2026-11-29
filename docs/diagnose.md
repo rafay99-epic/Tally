@@ -64,6 +64,7 @@ Each line is one JSON object:
 | `accounts` (app.log) | `key copied`, `key copy failed` | "Copy key for cmd" in the panel. Never the key itself. |
 | `import` (app.log) | `v0.5 accounts moved to the engine`, `v0.5 import failed, will retry` | The one-time move of v0.5 accounts and keys. |
 | `history` (app.log) | `history load failed`, `export failed`, `export save failed` | The History window. `history load failed` has `days`, `scoped` and the RPC `error`; the window keeps the last rows and its toolbar says "Couldn't load history". `export failed` has the `format`; `export save failed` means the save panel couldn't write the file. |
+| `widgets` (app.log) | `no app group, widget data off`, `widget data write failed`, `widget data written again` | `widget.json` for the widgets. `no app group` means the app runs without the `TallyAppGroup` Info.plist key (`swift run`). `write failed` has the `path` and `error`, logged once until a write works again. |
 
 ### Problem kinds
 
@@ -74,6 +75,21 @@ Each line is one JSON object:
 | `server` | Any other non-2xx (`status` has the code) | Keeps the last numbers as stale |
 | `unreadable` | Command Code changed its response shape | Keeps the last numbers as stale. Needs a decoder update in `apps/server/src/commandcode/decode.ts` |
 | `secretStore` | The Keychain refused a read | Keeps the last numbers as stale |
+
+## Widgets
+
+The widget extension (`Tally.app/Contents/PlugIns/TallyWidgets.appex`) is sandboxed and never
+talks to the engine. The app writes `widget.json` to the app group container,
+`~/Library/Group Containers/MGH5K382YN.com.syntaxlabtechnology.tally/` (or `….tally.dev`), on
+every change the widgets would show and at least every 30 minutes, and asks WidgetKit to reload.
+The file holds labels and numbers only, never keys or key hints.
+
+- **"Tally isn't running"**: the file says so (Tally quit), or it is over an hour old.
+- **A widget never appears in the gallery**: `pluginkit -m -p com.apple.widgetkit-extension -v`
+  should list `com.syntaxlabtechnology.tally.widgets` (or `.dev.widgets`). If not, check the
+  signature with `codesign -dv --entitlements - "<app>/Contents/PlugIns/TallyWidgets.appex"`.
+- **The edit sheet has no Account or Metric**: the appex is missing
+  `Contents/Resources/Metadata.appintents`, which `build.sh` extracts.
 
 ## Common situations
 
