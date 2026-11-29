@@ -94,13 +94,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Task { await updater.check() }
     }
 
-    /// Opens the freshly installed copy a moment after this one quits.
+    /// Opens the freshly installed copy a moment after this one quits. If the opener can't start,
+    /// Tally keeps running instead of quitting with nothing to come back; the new version loads
+    /// at the next launch.
     private static func relaunch() {
         let opener = Process()
         opener.executableURL = URL(fileURLWithPath: "/bin/zsh")
         // The path goes in as $0, never into the script, so a quote in it can't inject.
         opener.arguments = ["-c", "sleep 1; exec /usr/bin/open \"$0\"", Bundle.main.bundlePath]
-        try? opener.run()
+        guard (try? opener.run()) != nil else { return }
         NSApp.terminate(nil)
     }
 

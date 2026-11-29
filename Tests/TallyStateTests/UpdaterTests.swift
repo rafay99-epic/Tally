@@ -47,6 +47,15 @@ actor FakeUpdates: UpdateProviding {
         #expect(updater.status == .upToDate)
     }
 
+    @Test func `a failed re-check keeps the update already offered`() async {
+        await feed.set(latest: .success(release))
+        let updater = updater()
+        await updater.check()
+        await feed.set(latest: .failure(.server(403)))
+        await updater.check()
+        #expect(updater.available == release)
+    }
+
     @Test func `a dev build never checks`() async {
         await feed.set(latest: .success(release))
         let updater = updater(enabled: false)

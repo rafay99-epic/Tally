@@ -83,6 +83,8 @@ public final class Updater {
 
     public func check() async {
         guard isEnabled, !isBusy else { return }
+        // A failed re-check (offline, rate limited) must not take back an update already offered.
+        let pending = available
         status = .checking
         do {
             let release = try await provider.latest()
@@ -93,7 +95,7 @@ public final class Updater {
                 status = .upToDate
             }
         } catch {
-            status = .failed(error.message)
+            status = pending.map(Status.available) ?? .failed(error.message)
         }
     }
 

@@ -32,6 +32,16 @@ public enum UpdateError: Error, Equatable, Sendable {
         case .failed(let reason): "The update didn't install: \(reason)"
         }
     }
+
+    /// No connection is `.offline`; anything else keeps the system's own reason.
+    init(_ error: any Error) {
+        switch (error as? URLError)?.code {
+        case .notConnectedToInternet, .networkConnectionLost, .cannotFindHost, .cannotConnectToHost, .timedOut, .dnsLookupFailed:
+            self = .offline
+        default:
+            self = .failed(error.localizedDescription)
+        }
+    }
 }
 
 /// Releases of the public GitHub repo, read without a token. Installs only a `Tally.app` signed
@@ -49,7 +59,7 @@ public struct GitHubUpdates: UpdateProviding {
         var request = URLRequest(url: URL(string: "https://api.github.com/repos/\(Self.repository)/releases/latest")!)
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
         let (data, response): (Data, URLResponse)
-        do { (data, response) = try await URLSession.shared.data(for: request) } catch { throw .offline }
+        do { (data, response) = try await URLSession.shared.data(for: request) } catch { throw .init(error) }
         switch (response as? HTTPURLResponse)?.statusCode {
         case 200: return try Self.decodeLatest(data)
         case 404: return nil
@@ -82,22 +92,23 @@ public struct GitHubUpdates: UpdateProviding {
         let fm = FileManager.default
 
         let downloaded: URL, response: URLResponse
-        do { (downloaded, response) = try await URLSession.shared.download(from: release.dmgURL) } catch { throw .offline }
+        do { (downloaded, response) = try await URLSession.shared.download(from: release.dmgURL) } catch { throw .init(error) }
         defer { try? fm.removeItem(at: downloaded) }
         guard (response as? HTTPURLResponse)?.statusCode == 200 else {
             throw .server((response as? HTTPURLResponse)?.statusCode ?? 0)
         }
 
         let mount = fm.temporaryDirectory.appending(path: "tally-update-\(UUID().uuidString)")
+        // Before the attach: one that times out may still have mounted the image.
+        defer {
+            _ = try? Self.run("/usr/bin/hdiutil", ["detach", mount.path, "-force"])
+            try? fm.removeItem(at: mount)
+        }
         do {
             try fm.createDirectory(at: mount, withIntermediateDirectories: true)
             try Self.run("/usr/bin/hdiutil", ["attach", downloaded.path, "-nobrowse", "-noautoopen", "-readonly", "-mountpoint", mount.path])
         } catch {
             throw .badImage
-        }
-        defer {
-            _ = try? Self.run("/usr/bin/hdiutil", ["detach", mount.path, "-force"])
-            try? fm.removeItem(at: mount)
         }
         let source = mount.appending(path: Self.appInImage)
         guard fm.fileExists(atPath: source.path) else { throw .badImage }
