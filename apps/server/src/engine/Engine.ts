@@ -30,6 +30,7 @@ import {
   defaultLabel,
   estimatePace,
   nextCapAccount,
+  sameWindow,
   keyHint,
   localDay,
   menuBar,
@@ -77,6 +78,28 @@ export interface EngineDeps {
 
 const SUBSCRIPTION_TTL = 6 * 3_600_000;
 const SPARK_SPAN = 24 * 3_600_000;
+
+/**
+ * Which window (and threshold) an alert fired for. A window is its reset time, matched with the
+ * API's drift allowed; without one, the hour it fired in.
+ */
+interface AlertKey {
+  readonly resetsAt: number | null;
+  readonly hour: number;
+  readonly at: number | null;
+}
+
+const sameAlert = (stored: string | null, key: AlertKey): boolean => {
+  if (stored === null) return false;
+  let fired: Partial<AlertKey>;
+  try {
+    fired = JSON.parse(stored);
+  } catch {
+    return false; // A key from an older build: fire once more and store the new form.
+  }
+  if ((fired.at ?? null) !== key.at) return false;
+  return key.resetsAt === null ? fired.resetsAt == null && fired.hour === key.hour : typeof fired.resetsAt === "number" && sameWindow(fired.resetsAt, key.resetsAt);
+};
 const CONCURRENCY = 4;
 
 /** First 16 hex characters of the SHA-256 of the trimmed key; rejects the same key twice. */
@@ -161,7 +184,7 @@ export class Engine {
     this.deps = deps;
     this.now = deps.now ?? Date.now;
     this.startedAt = this.now();
-    this.currentSettings = deps.store.settings();
+    this.currentSettings = deps.store.settings((key, value) => deps.log.warn("settings", "saved setting ignored", { key, value }));
     deps.log.level = this.currentSettings.logLevel;
     for (const account of deps.store.accounts()) this.seedStatus(account);
   }
@@ -336,8 +359,11 @@ export class Engine {
       return;
     }
     const reading: Reading = { ...usage, at: this.now() };
+    // After a restart or a failed read, the last stored reading stands in, so a window that was
+    // already at its cap isn't counted as a new cap hit.
     const before = this.statuses.get(id);
-    const previousFive = before !== undefined && before.kind !== "failed" ? fraction(before.reading.fiveHour) : null;
+    const previous = before !== undefined && before.kind !== "failed" ? before.reading : this.deps.store.latestReading(id);
+    const previousFive = previous === null ? null : fraction(previous.fiveHour);
     this.statuses.set(id, { kind: "ready", reading });
     this.deps.store.addReading(id, reading);
     this.deps.store.markSuccess(id, reading.at);
@@ -370,24 +396,25 @@ export class Engine {
 
   /**
    * Fires the 5 hour alert at most once per window: in `willCap` mode when the forecast says the
-   * window caps before it resets, in `threshold` mode when use crosses `settings.alertAt`.
+   * window caps before it resets (or it already has), in `threshold` mode when use crosses
+   * `settings.alertAt`. A raised threshold is a new alert for the same window.
    */
   private checkAlert(account: AccountRow, reading: Reading): void {
     const { alertMode: mode, alertAt: at } = this.currentSettings;
     const five = reading.fiveHour;
-    if (mode === "off" || five === null || !account.enabled) return;
+    if (mode === "off" || five === null || five.cap <= 0 || !account.enabled) return;
     const percent = Math.round(Math.min(five.used / five.cap, 1) * 100);
-    // A window is identified by its reset time; without one, by the hour it was first crossed.
-    const windowKey = five.resetsAt === null ? `h${Math.floor(reading.at / 3_600_000)}` : `r${Math.round(five.resetsAt / 60_000)}`;
     if (mode === "threshold" && percent < at) {
       // Back under the line (a new window, or the threshold was raised): the next crossing fires again.
       if (percent < at - 10) this.deps.store.setAlertWindow(account.id, mode, null, reading.at);
       return;
     }
-    if (mode === "willCap" && estimatePace(this.deps.store.samples(account.id, reading.at - SPARK_SPAN), reading.at)?._tag !== "CapAt") return;
-    if (this.deps.store.alertWindow(account.id, mode) === windowKey) return;
-    this.deps.store.setAlertWindow(account.id, mode, windowKey, reading.at);
-    this.deps.log.info("alerts", `${mode} alert`, { account: account.id, percent, at: mode === "threshold" ? at : null });
+    const atCap = five.used >= five.cap;
+    if (mode === "willCap" && !atCap && estimatePace(this.deps.store.samples(account.id, reading.at - SPARK_SPAN), reading.at)?._tag !== "CapAt") return;
+    const key: AlertKey = { resetsAt: five.resetsAt, hour: Math.floor(reading.at / 3_600_000), at: mode === "threshold" ? at : null };
+    if (sameAlert(this.deps.store.alertWindow(account.id, mode), key)) return;
+    this.deps.store.setAlertWindow(account.id, mode, JSON.stringify(key), reading.at);
+    this.deps.log.info("alerts", `${mode} alert`, { account: account.id, percent, at: key.at });
     this.emit({ _tag: "AlertFired", account: account.id as AccountId, label: account.label, kind: mode, percent, resetsAt: five.resetsAt });
   }
 
@@ -660,7 +687,7 @@ export class Engine {
       const reading = status !== undefined && status.kind !== "failed" ? status.reading : null;
       const plan = this.planOf(account);
       const samples = this.deps.store.samples(account.id, now - SPARK_SPAN);
-      const days = this.deps.store.days(localDay(now - 30 * 86_400_000), account.id);
+      const days = this.deps.store.days(localDay(spanStart(now, 30)), account.id);
       return {
         id: account.id as AccountId,
         label: account.label,

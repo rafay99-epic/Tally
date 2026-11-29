@@ -53,7 +53,7 @@ Each line is one JSON object:
 | `accounts` | `account added`, `account removed`, `key replaced`, `renamed`, `enabled`, `disabled`, `key revealed`, `key check failed`, `v0.5 import` | Account changes. `key revealed` means "Copy key for cmd" was used. |
 | `secrets` | `key save failed` | The Keychain refused a write. |
 | `logs` | `cmd logs scanned`, `cmd log scan failed` | Reading `~/.commandcode/projects/*/*.jsonl`. The snapshot's `cmdLogs.state` says `missing`, `denied` (folder permissions) or `blocked` (macOS privacy settings) when the folder can't be listed; the panel offers a fix. |
-| `settings` | `settings changed` | Has `before` and `after`. |
+| `settings` | `settings changed`, `saved setting ignored` | `settings changed` has `before` and `after`. `saved setting ignored` names a saved value this build no longer accepts (an old label style); that key falls back to its default. |
 | `power` | `sleep`, `wake` | From the app. No polling while asleep. |
 | `alerts` | `willCap alert`, `threshold alert`, `revoked alert` | An alert the settings turned on fired (once per 5 hour window). In app.log: `notification permission`, `notification posted`, `notification failed`. |
 | `export` | `export` | A CSV or summary was produced, with `format` and `days`. |

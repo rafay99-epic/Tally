@@ -40,10 +40,14 @@ export const findInstalled = (env: Record<string, string | undefined> = process.
   return null;
 };
 
+/** The `tally` bundled in a Tally app (any channel, any location): links to it are ours to replace. */
+const TALLY_HELPER = /\.app\/Contents\/Helpers\/tally$/;
+
 const quoted = (s: string): string => `'${s.replaceAll("'", "'\\''")}'`;
 
 /**
- * Links `binary` as `<dir>/tally`, replacing an older link but never a real file. A `~` folder is
+ * Links `binary` as `<dir>/tally`, replacing an older Tally link but never a real file or a link
+ * to anything else (a Homebrew install, another tool). A `~` folder is
  * created when missing. Failures carry the shell line that does the same by hand.
  */
 export const installCli = (binary: string | null, rawDir: string = SYSTEM_BIN, home: string = homedir()): string => {
@@ -63,6 +67,9 @@ export const installCli = (binary: string | null, rawDir: string = SYSTEM_BIN, h
       if ((error as { code?: unknown }).code === "EINVAL") throw new CliInstallFailed({ message: `${target} already exists and isn't a link`, dir, command });
     }
     if (existing === binary) return target;
+    if (existing !== null && !TALLY_HELPER.test(existing)) {
+      throw new CliInstallFailed({ message: `${target} already links to ${existing}`, dir, command });
+    }
     if (existing !== null) rmSync(target);
     symlinkSync(binary, target);
     return target;

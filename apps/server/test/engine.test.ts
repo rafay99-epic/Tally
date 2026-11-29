@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { chmodSync, lstatSync, mkdirSync, readlinkSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, lstatSync, mkdirSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { CliInstallFailed, DuplicateKey, KeyRejected, NoCmdLogin } from "@tally/contracts";
@@ -223,6 +223,22 @@ describe("command line tool", () => {
     expect(lstatSync(path).isSymbolicLink()).toBe(false);
   });
 
+  test("replaces a link to an older Tally, refuses a link to another tool", () => {
+    const home = tempDir();
+    const bin = join(home, "app", "tally");
+    mkdirSync(join(home, "app"));
+    writeFileSync(bin, "#!/bin/sh\n", { mode: 0o755 });
+    const path = join(home, ".local", "bin", "tally");
+    mkdirSync(join(home, ".local", "bin"), { recursive: true });
+    symlinkSync("/Applications/Tally Dev.app/Contents/Helpers/tally", path);
+    installCli(bin, "~/.local/bin", home);
+    expect(readlinkSync(path)).toBe(bin);
+    rmSync(path);
+    symlinkSync("/opt/homebrew/Cellar/tally/1.0/bin/tally", path);
+    expect(() => installCli(bin, "~/.local/bin", home)).toThrow("already links to");
+    expect(readlinkSync(path)).toBe("/opt/homebrew/Cellar/tally/1.0/bin/tally");
+  });
+
   test("a folder it can't write fails with the reason and a command to run by hand", () => {
     const dir = join(tempDir(), "locked");
     mkdirSync(dir, { mode: 0o500 });
@@ -336,6 +352,25 @@ describe("history, alerts and export", () => {
     t.api.answers.set(KEY_A, usage(2.2));
     await t.engine.refreshAll();
     expect(events).toEqual(["willCap"]);
+  });
+
+  test("a drifting reset time is the same window; a raised threshold alerts again", async () => {
+    const t = makeEngine();
+    const events: Array<string> = [];
+    t.engine.onEvent((e) => events.push(e._tag === "AlertFired" ? `${e.kind}:${e.percent}` : e._tag));
+    const resetsAt = 1_800_000_030_000; // 30 s past a minute, so a few seconds of drift cross it
+    const at = (used: number, drift: number) => ({ ...usage(used), fiveHour: { used, cap: 4, resetsAt: resetsAt + drift } });
+    t.engine.updateSettings({ alertMode: "threshold", alertAt: 80 });
+    t.api.answers.set(KEY_A, at(3.4, 0));
+    await t.engine.add(KEY_A);
+    await settle();
+    t.api.answers.set(KEY_A, at(3.5, -20_000));
+    await t.engine.refreshAll();
+    expect(events).toEqual(["threshold:85"]);
+    t.engine.updateSettings({ alertAt: 90 });
+    t.api.answers.set(KEY_A, at(3.7, 10_000));
+    await t.engine.refreshAll();
+    expect(events).toEqual(["threshold:85", "threshold:93"]);
   });
 
   test("the revoked alert fires on the transition when turned on", async () => {

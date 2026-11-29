@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
 
 import { SettingsPatch, type DailyRollup, type Problem, type Settings, type Spend } from "@tally/contracts";
-import type { DayTotals, Sample, Turn } from "@tally/core";
+import { localDay, type DayTotals, type Sample, type Turn } from "@tally/core";
 import * as Schema from "effect/Schema";
 
 import type { Usage } from "../commandcode/decode.ts";
@@ -166,7 +166,8 @@ export class Store {
 
   markError(id: string, at: number, problem: Problem): void {
     this.db.run(
-      "UPDATE accounts SET revoked = ?, last_error_at = ?, last_error_kind = ?, last_error_status = ? WHERE id = ?",
+      // Only a good read clears `revoked`: an offline or server error says nothing about the key.
+      "UPDATE accounts SET revoked = MAX(revoked, ?), last_error_at = ?, last_error_kind = ?, last_error_status = ? WHERE id = ?",
       [problem.kind === "revoked" ? 1 : 0, at, problem.kind, problem.status, id],
     );
   }
@@ -327,7 +328,8 @@ export class Store {
     this.db.run("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)", [key, value]);
   }
 
-  settings(): Settings {
+  /** Saved settings over the defaults. `onInvalid` hears each saved value that no longer decodes. */
+  settings(onInvalid?: (key: string, value: unknown) => void): Settings {
     const raw = this.setting("settings");
     if (raw === null) return DEFAULT_SETTINGS;
     let saved: unknown;
@@ -342,7 +344,9 @@ export class Store {
     for (const [key, value] of Object.entries(saved)) {
       try {
         Object.assign(settings, decodeSettings({ [key]: value }));
-      } catch {}
+      } catch {
+        onInvalid?.(key, value);
+      }
     }
     return settings;
   }
@@ -357,7 +361,7 @@ export class Store {
   prune(now: number): void {
     this.db.run("DELETE FROM readings WHERE at < ?", [now - 2 * 86_400_000]);
     this.db.run("DELETE FROM turns WHERE at < ?", [now - 90 * 86_400_000]);
-    this.db.run("DELETE FROM days WHERE day < ?", [new Date(now - 400 * 86_400_000).toISOString().slice(0, 10)]);
+    this.db.run("DELETE FROM days WHERE day < ?", [localDay(now - 400 * 86_400_000)]);
   }
 
   // MARK: Days

@@ -65,7 +65,8 @@ const MINIMUM_SPAN = 4 * 60_000;
 /** Reset times this close are the same window; the API's value drifts a little per call. */
 const RESET_TOLERANCE = 2 * 60_000;
 
-const sameWindow = (a: number | null, b: number | null): boolean =>
+/** Whether two reset times name the same window, allowing for the API's drift. */
+export const sameWindow = (a: number | null, b: number | null): boolean =>
   a === null || b === null ? a === b : Math.abs(a - b) <= RESET_TOLERANCE;
 
 /**
@@ -153,11 +154,12 @@ const forecastOf = (window: WindowView, pace: Pace | null): "calm" | "willCap" |
  * cap, the highest 5 hour use. Revoked accounts and accounts without a reading never win.
  */
 export const nextCapAccount = <A extends LabelAccount>(enabled: ReadonlyArray<A>): A | null => {
-  const live = enabled.filter((a) => !a.revoked && a.fiveHour !== null);
-  const capAt = (a: A) => (a.fiveHour!.fraction >= 1 ? -1 : a.pace?._tag === "CapAt" ? a.pace.at : Infinity);
-  const soonest = live.reduce<A | null>((best, a) => (best === null || capAt(a) < capAt(best) ? a : best), null);
+  type Live = A & { readonly fiveHour: WindowView };
+  const live = enabled.filter((a): a is Live => !a.revoked && a.fiveHour !== null);
+  const capAt = (a: Live) => (a.fiveHour.fraction >= 1 ? -1 : a.pace?._tag === "CapAt" ? a.pace.at : Infinity);
+  const soonest = live.reduce<Live | null>((best, a) => (best === null || capAt(a) < capAt(best) ? a : best), null);
   if (soonest !== null && capAt(soonest) !== Infinity) return soonest;
-  return live.reduce<A | null>((best, a) => (best === null || a.fiveHour!.fraction > best.fiveHour!.fraction ? a : best), null);
+  return live.reduce<Live | null>((best, a) => (best === null || a.fiveHour.fraction > best.fiveHour.fraction ? a : best), null);
 };
 
 /**
