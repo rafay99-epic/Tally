@@ -166,8 +166,7 @@ export class Store {
 
   markError(id: string, at: number, problem: Problem): void {
     this.db.run(
-      // Only a good read clears `revoked`: an offline or server error says nothing about the key.
-      "UPDATE accounts SET revoked = MAX(revoked, ?), last_error_at = ?, last_error_kind = ?, last_error_status = ? WHERE id = ?",
+      "UPDATE accounts SET revoked = ?, last_error_at = ?, last_error_kind = ?, last_error_status = ? WHERE id = ?",
       [problem.kind === "revoked" ? 1 : 0, at, problem.kind, problem.status, id],
     );
   }

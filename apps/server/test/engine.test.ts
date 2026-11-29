@@ -69,6 +69,11 @@ describe("refresh policy", () => {
     await t.engine.refreshAll();
     expect(t.api.calls).toEqual([]);
 
+    // A re-check that fails offline says nothing about the key: still revoked.
+    t.api.answers.set(KEY_A, { kind: "offline", status: null });
+    await t.engine.refresh({ id });
+    expect(t.engine.snapshot().accounts[0]!.state).toEqual({ _tag: "Failed", problem: { kind: "revoked", status: 401 } });
+
     t.api.answers.set(KEY_A, usage(2));
     await t.engine.refresh({ id });
     a = t.engine.snapshot().accounts[0]!;

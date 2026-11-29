@@ -48,7 +48,7 @@ Each line is one JSON object:
 | `src` | Messages | Meaning |
 | --- | --- | --- |
 | `engine` | `started`, `stopping`, `stopped`, `already running`, `database too new`, `crash`, `shutdown requested over rpc` | Lifecycle. `stopping` says why: `SIGTERM`, `stdin closed` (the app quit), `parent exited`, `rpc` (`tally stop`). |
-| `poller` | `reading`, `refresh failed`, `<what> failed`, `stale read dropped` | One line per account per refresh. `reading` has the 5 hour, weekly and monthly numbers. `refresh failed` has the `problem` (see below). |
+| `poller` | `reading`, `refresh failed`, `re-check of a revoked key failed`, `<what> failed`, `stale read dropped` | One line per account per refresh. `reading` has the 5 hour, weekly and monthly numbers. `refresh failed` has the `problem` (see below). A revoked key whose re-check fails for another reason (offline) stays revoked. |
 | `api` | `request`, `request failed` | Each Command Code call: route, HTTP status, milliseconds. Debug only, except for failures. |
 | `accounts` | `account added`, `account removed`, `key replaced`, `renamed`, `enabled`, `disabled`, `key revealed`, `key check failed`, `v0.5 import` | Account changes. `key revealed` means "Copy key for cmd" was used. |
 | `secrets` | `key save failed` | The Keychain refused a write. |

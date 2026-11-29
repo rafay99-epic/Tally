@@ -81,7 +81,7 @@ const SPARK_SPAN = 24 * 3_600_000;
 
 /**
  * Which window (and threshold) an alert fired for. A window is its reset time, matched with the
- * API's drift allowed; without one, the hour it fired in.
+ * API's drift allowed; without one, the 5 hours from the hour it first fired in.
  */
 interface AlertKey {
   readonly resetsAt: number | null;
@@ -89,16 +89,26 @@ interface AlertKey {
   readonly at: number | null;
 }
 
-const sameAlert = (stored: string | null, key: AlertKey): boolean => {
-  if (stored === null) return false;
-  let fired: Partial<AlertKey>;
+const WINDOW_HOURS = 5;
+
+const decodeAlertKey = (stored: string): AlertKey | null => {
+  let raw: unknown;
   try {
-    fired = JSON.parse(stored);
+    raw = JSON.parse(stored);
   } catch {
-    return false; // A key from an older build: fire once more and store the new form.
+    return null; // A key from an older build: fire once more and store the new form.
   }
-  if ((fired.at ?? null) !== key.at) return false;
-  return key.resetsAt === null ? fired.resetsAt == null && fired.hour === key.hour : typeof fired.resetsAt === "number" && sameWindow(fired.resetsAt, key.resetsAt);
+  if (typeof raw !== "object" || raw === null) return null;
+  const { resetsAt, hour, at } = raw as Record<string, unknown>;
+  if (typeof hour !== "number" || !(resetsAt === null || typeof resetsAt === "number") || !(at === null || typeof at === "number")) return null;
+  return { resetsAt, hour, at };
+};
+
+const sameAlert = (stored: string | null, key: AlertKey): boolean => {
+  const fired = stored === null ? null : decodeAlertKey(stored);
+  if (fired === null || fired.at !== key.at) return false;
+  if (key.resetsAt === null || fired.resetsAt === null) return key.resetsAt === fired.resetsAt && key.hour - fired.hour >= 0 && key.hour - fired.hour < WINDOW_HOURS;
+  return sameWindow(fired.resetsAt, key.resetsAt);
 };
 const CONCURRENCY = 4;
 
@@ -363,7 +373,8 @@ export class Engine {
     // already at its cap isn't counted as a new cap hit.
     const before = this.statuses.get(id);
     const previous = before !== undefined && before.kind !== "failed" ? before.reading : this.deps.store.latestReading(id);
-    const previousFive = previous === null ? null : fraction(previous.fiveHour);
+    const sameFive = previous !== null && sameWindow(previous.fiveHour?.resetsAt ?? null, reading.fiveHour?.resetsAt ?? null);
+    const previousFive = sameFive ? fraction(previous.fiveHour) : null;
     this.statuses.set(id, { kind: "ready", reading });
     this.deps.store.addReading(id, reading);
     this.deps.store.markSuccess(id, reading.at);
@@ -424,6 +435,13 @@ export class Engine {
   }
 
   private fail(account: AccountRow, problem: Problem, detail: string): void {
+    // A revoked key stays revoked until a good read: an offline or server error on a re-check
+    // says nothing about the key, so it's logged and the revoked state is kept.
+    if (account.revoked && problem.kind !== "revoked") {
+      this.deps.log.warn("poller", "re-check of a revoked key failed", { account: account.id, keyHint: account.keyHint, problem, detail });
+      this.emit({ _tag: "RefreshFailed", account: account.id as AccountId, problem });
+      return;
+    }
     const previous = this.statuses.get(account.id);
     const wasRevoked = account.revoked;
     // A revoked key's old numbers would mislead; anything else keeps them.
