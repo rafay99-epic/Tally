@@ -3,7 +3,7 @@ import SwiftUI
 import TallyState
 import TallyUI
 
-/// Opens the onboarding and Settings windows, one of each, reused while open.
+/// Opens the onboarding, Settings and History windows, one of each, reused while open.
 ///
 /// Tally lives in the menu bar, but while one of its windows is open it also shows in the Dock
 /// and the app switcher (⌘-Tab), like other menu bar apps with settings. Closing the last window,
@@ -14,14 +14,17 @@ final class WindowController: NSObject {
     private let usage: UsageStore
     private let loginItem: LoginItem
     private let updater: Updater
+    private let history: HistoryStore
     private var onboarding: NSWindow?
     private var settings: NSWindow?
+    private var historyWindow: NSWindow?
 
-    init(accounts: AccountStore, usage: UsageStore, loginItem: LoginItem, updater: Updater) {
+    init(accounts: AccountStore, usage: UsageStore, loginItem: LoginItem, updater: Updater, history: HistoryStore) {
         self.accounts = accounts
         self.usage = usage
         self.loginItem = loginItem
         self.updater = updater
+        self.history = history
         super.init()
         // Every window, not just ours: the About panel is AppKit's and has no delegate we set.
         NotificationCenter.default.addObserver(self, selector: #selector(windowWillClose(_:)),
@@ -56,9 +59,32 @@ final class WindowController: NSObject {
         present(settings)
     }
 
-    /// The History window, scoped to one account or all of them (nil). Stub until the History
-    /// window lands.
-    func showHistory(account: UUID? = nil) {}
+    /// The History window, scoped to one account or all of them (nil). Reused while open, so a
+    /// second call only changes the scope.
+    func showHistory(account: UUID? = nil) {
+        history.scope = account
+        if historyWindow == nil {
+            let actions = HistoryActions(
+                copy: { text in
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(text, forType: .string)
+                },
+                updateKey: { [weak self] in self?.showSettings() }
+            )
+            let host = NSHostingController(rootView: HistoryView(store: history, actions: actions))
+            host.sizingOptions = .preferredContentSize
+            // A native unified toolbar: SwiftUI's .toolbar and title land on this window.
+            host.sceneBridgingOptions = [.toolbars, .title]
+            let window = NSWindow(contentViewController: host)
+            window.styleMask = [.titled, .closable, .fullSizeContentView]
+            window.toolbarStyle = .unified
+            window.titleVisibility = .visible
+            window.isReleasedWhenClosed = false
+            window.center()
+            historyWindow = window
+        }
+        present(historyWindow)
+    }
 
     private var appIcon: Image { Image(nsImage: NSApp.applicationIconImage) }
 

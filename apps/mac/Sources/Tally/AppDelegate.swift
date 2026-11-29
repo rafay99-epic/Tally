@@ -14,9 +14,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let accounts: AccountStore
     private let usage: UsageStore
     private let models: ModelUsageStore
+    private let history: HistoryStore
     private let loginItem = LoginItem()
     private let updater: Updater
-    private lazy var windows = WindowController(accounts: accounts, usage: usage, loginItem: loginItem, updater: updater)
+    private lazy var windows = WindowController(accounts: accounts, usage: usage, loginItem: loginItem, updater: updater, history: history)
     private var statusItem: StatusItemController?
     private lazy var alerts = AlertNotifier(log: engine.log)
     private var sleepObservers: [NSObjectProtocol] = []
@@ -39,6 +40,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         accounts = AccountStore(engine: engine)
         usage = UsageStore(engine: engine)
         models = ModelUsageStore(engine: engine)
+        history = HistoryStore(engine: engine)
         log.info("app", "launched", ["version": AppInfo.version, "channel": AppInfo.isDev ? "dev" : "stable", "engine": binary.path])
         // Release builds only: dev builds and `swift run` have no published version to move to.
         updater = Updater(
@@ -126,6 +128,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc func showSettings(_ sender: Any?) {
         statusItem?.openSettings()
+    }
+
+    /// ⌘Y: History for all accounts.
+    @objc func showHistory(_ sender: Any?) {
+        windows.showHistory()
     }
 
     @objc func checkNow(_ sender: Any?) {

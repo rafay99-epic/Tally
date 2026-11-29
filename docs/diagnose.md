@@ -63,6 +63,7 @@ Each line is one JSON object:
 | `engine` (app.log) | `connected`, `connection failed`, `snapshot stream ended`, `call failed`, `restart requested`, `shutdown call failed`, `doctor failed` | The app's socket to the engine. `restart requested` is Settings' Restart. |
 | `accounts` (app.log) | `key copied`, `key copy failed` | "Copy key for cmd" in the panel. Never the key itself. |
 | `import` (app.log) | `v0.5 accounts moved to the engine`, `v0.5 import failed, will retry` | The one-time move of v0.5 accounts and keys. |
+| `history` (app.log) | `history load failed`, `export failed`, `export save failed` | The History window. `history load failed` has `days`, `scoped` and the RPC `error`; the window keeps the last rows and its toolbar says "Couldn't load history". `export failed` has the `format`; `export save failed` means the save panel couldn't write the file. |
 
 ### Problem kinds
 

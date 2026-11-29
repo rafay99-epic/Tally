@@ -3,12 +3,12 @@ import TallyUI
 
 /// The app's main menu. A menu bar app has no visible menu bar of its own, but AppKit still
 /// routes key equivalents through `NSApp.mainMenu` whenever Tally is active: in the usage panel,
-/// Settings and onboarding. Without it ⌘Q, ⌘W and even ⌘V in the key field do nothing.
+/// Settings, History and onboarding. Without it ⌘Q, ⌘W and even ⌘V in the key field do nothing.
 /// No Minimize: Tally's windows have no minimize button.
 @MainActor
 enum MainMenu {
     /// `target` answers the Tally-specific items: `showAbout:`, `checkForUpdates:`,
-    /// `showSettings:` and `checkNow:`.
+    /// `showSettings:`, `showHistory:` and `checkNow:`.
     static func make(target: AnyObject) -> NSMenu {
         let name = AppInfo.name
         let menu = NSMenu()
@@ -20,6 +20,7 @@ enum MainMenu {
         }
         app.addItem(.separator())
         app.addItem(item("Settings…", #selector(AppDelegate.showSettings(_:)), ",", target: target))
+        app.addItem(item("History…", #selector(AppDelegate.showHistory(_:)), "y", target: target))
         app.addItem(item("Check Usage Now", #selector(AppDelegate.checkNow(_:)), "r", target: target))
         app.addItem(.separator())
         app.addItem(item("Hide \(name)", #selector(NSApplication.hide(_:)), "h"))
