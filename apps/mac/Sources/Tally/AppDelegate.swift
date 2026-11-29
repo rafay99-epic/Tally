@@ -91,13 +91,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    /// The child engine stops when its stdin closes; this makes it prompt instead of waiting for exit.
-    func applicationWillTerminate(_ notification: Notification) {
-        let engine = engine
-        let done = DispatchSemaphore(value: 0)
-        Task { await engine.stop(); done.signal() }
-        _ = done.wait(timeout: .now() + 2)
-    }
+    // No applicationWillTerminate work: the child engine holds our stdin pipe, and exiting closes
+    // it, which stops the engine. Blocking the main thread here would only delay quitting.
 
     /// `tally open` (and `tally-dev://open`) opens the usage panel.
     func application(_ application: NSApplication, open urls: [URL]) {
