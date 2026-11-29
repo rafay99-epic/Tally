@@ -226,9 +226,18 @@ export class Engine {
     for (const id of ids) this.inFlight.add(id);
     this.changed();
     this.deps.log.debug("poller", "refresh started", { accounts: ids.length, full });
-    await pool(ids, CONCURRENCY, (id) => this.readOne(id, started));
-    for (const id of ids) this.inFlight.delete(id);
-    this.changed();
+    try {
+      await pool(ids, CONCURRENCY, (id) =>
+        // One account's failure (a SQLite write, say) must not stop the others or leave it
+        // marked in flight, which would skip it on every later refresh.
+        this.readOne(id, started).catch((error: unknown) =>
+          this.deps.log.error("poller", "read crashed", { account: id, error: error instanceof Error ? (error.stack ?? error.message) : String(error) }),
+        ),
+      );
+    } finally {
+      for (const id of ids) this.inFlight.delete(id);
+      this.changed();
+    }
   }
 
   /** Reads the cmd logs; cheap after the first run. */
