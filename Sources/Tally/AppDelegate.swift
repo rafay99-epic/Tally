@@ -23,7 +23,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Release builds only: dev builds and `swift run` have no published version to move to.
         updater = Updater(
             provider: GitHubUpdates(), prefs: prefs, currentVersion: AppInfo.version,
-            isEnabled: !AppInfo.isDev && !AppInfo.version.isEmpty, bundle: Bundle.main.bundleURL,
+            isEnabled: AppInfo.receivesUpdates, bundle: Bundle.main.bundleURL,
             relaunch: Self.relaunch
         )
         super.init()
@@ -94,16 +94,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Task { await updater.check() }
     }
 
-    /// Opens the freshly installed copy a moment after this one quits. If the opener can't start,
-    /// Tally keeps running instead of quitting with nothing to come back; the new version loads
-    /// at the next launch.
-    private static func relaunch() {
+    /// Opens the freshly installed copy a moment after this one quits. Returns false, and keeps
+    /// Tally running, if the opener can't start, rather than quitting with nothing to come back.
+    private static func relaunch() -> Bool {
         let opener = Process()
         opener.executableURL = URL(fileURLWithPath: "/bin/zsh")
         // The path goes in as $0, never into the script, so a quote in it can't inject.
         opener.arguments = ["-c", "sleep 1; exec /usr/bin/open \"$0\"", Bundle.main.bundlePath]
-        guard (try? opener.run()) != nil else { return }
+        guard (try? opener.run()) != nil else { return false }
         NSApp.terminate(nil)
+        return true
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {

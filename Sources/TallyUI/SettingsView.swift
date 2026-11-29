@@ -174,7 +174,8 @@ public struct SettingsView: View {
                         }
                     }
                 } else {
-                    Text("Dev builds don't update. Run ./dev.sh to build a newer one.")
+                    Text(AppInfo.isDev ? "Dev builds don't update. Run ./dev.sh to build a newer one."
+                         : "Only release builds update. Build with ./build.sh or install a release.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }

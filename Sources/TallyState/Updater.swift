@@ -18,6 +18,8 @@ public final class Updater {
     }
 
     public static let checkInterval: Duration = .seconds(6 * 3600)
+    /// After a failed check (no Wi-Fi yet at login, rate limited), try again sooner.
+    public static let retryInterval: Duration = .seconds(15 * 60)
 
     public let isEnabled: Bool
     public let currentVersion: String
@@ -33,7 +35,7 @@ public final class Updater {
     private let provider: any UpdateProviding
     private let prefs: PreferencesStore
     private let bundle: URL
-    private let relaunch: @MainActor () -> Void
+    private let relaunch: @MainActor () -> Bool
     private let now: () -> Date
     @ObservationIgnored private var loop: Task<Void, Never>?
 
@@ -43,7 +45,7 @@ public final class Updater {
         currentVersion: String,
         isEnabled: Bool,
         bundle: URL,
-        relaunch: @escaping @MainActor () -> Void,
+        relaunch: @escaping @MainActor () -> Bool,
         now: @escaping () -> Date = Date.init
     ) {
         self.provider = provider
@@ -76,7 +78,8 @@ public final class Updater {
         loop = Task { [weak self] in
             while !Task.isCancelled {
                 await self?.check()
-                try? await Task.sleep(for: Self.checkInterval)
+                let failed = if case .failed = self?.status { true } else { false }
+                try? await Task.sleep(for: failed ? Self.retryInterval : Self.checkInterval)
             }
         }
     }
@@ -95,12 +98,15 @@ public final class Updater {
                 status = .upToDate
             }
         } catch {
-            status = pending.map(Status.available) ?? .failed(error.message)
+            // Cancelled by turning automatic checks off: not a failure worth showing.
+            status = pending.map(Status.available) ?? (Task.isCancelled ? .idle : .failed(error.message))
         }
     }
 
     /// Installs the available release, then relaunches into it. On failure the current app
-    /// stays as it was and the release is offered again after the next check.
+    /// stays as it was and the release is offered again after the next check. `relaunch`
+    /// returns false when Tally can't restart itself; the new version is then on disk and loads
+    /// the next time Tally opens.
     public func install() async {
         guard let release = available else { return }
         status = .installing(release)
@@ -110,6 +116,8 @@ public final class Updater {
             status = .failed(error.message)
             return
         }
-        relaunch()
+        if !relaunch() {
+            status = .failed("Tally \(release.version) is installed. Quit Tally and open it again to finish.")
+        }
     }
 }

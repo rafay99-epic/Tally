@@ -15,7 +15,7 @@ enum MainMenu {
 
         let app = submenu(of: menu, name)
         app.addItem(item("About \(name)", #selector(AppDelegate.showAbout(_:)), target: target))
-        if !AppInfo.isDev {
+        if AppInfo.receivesUpdates {
             app.addItem(item("Check for Updates…", #selector(AppDelegate.checkForUpdates(_:)), target: target))
         }
         app.addItem(.separator())

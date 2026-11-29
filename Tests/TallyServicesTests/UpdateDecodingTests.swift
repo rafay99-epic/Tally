@@ -1,4 +1,5 @@
 import Foundation
+import Security
 import Testing
 @testable import TallyServices
 import TallyModels
@@ -30,8 +31,18 @@ import TallyModels
         #expect(!release("0.3").isNewer(than: "0.4"))
     }
 
-    @Test func `trusts only apps signed by the Syntax Labs team`() {
-        // Signed by Apple, not by Syntax Labs.
+    @Test func `trusts only Tally signed by the Syntax Labs team`() {
+        var requirement: SecRequirement?
+        #expect(SecRequirementCreateWithString(GitHubUpdates.requirement as CFString, [], &requirement) == errSecSuccess)
+        // Validly signed, by Apple: a requirement that accepted any signature would let it through.
         #expect(!GitHubUpdates.isTrusted(URL(fileURLWithPath: "/System/Applications/Calculator.app")))
+    }
+
+    @Test(arguments: ["/Volumes/Tally/Tally.app", "/private/var/folders/x/AppTranslocation/ABC/d/Tally.app"])
+    func `won't replace a copy macOS runs read-only`(path: String) async {
+        let release = Release(version: "0.9", dmgURL: URL(string: "https://example.invalid/Tally.dmg")!)
+        await #expect(throws: UpdateError.notInstalled) {
+            try await GitHubUpdates().install(release, replacing: URL(fileURLWithPath: path))
+        }
     }
 }

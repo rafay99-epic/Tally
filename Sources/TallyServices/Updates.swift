@@ -44,13 +44,18 @@ public enum UpdateError: Error, Equatable, Sendable {
     }
 }
 
-/// Releases of the public GitHub repo, read without a token. Installs only a `Tally.app` signed
-/// with the Syntax Labs Developer ID, the same certificate the release job signs with.
+/// Releases of the public GitHub repo, read without a token. Installs only a `Tally.app` that is
+/// Tally (its bundle id) and signed with a Developer ID Application certificate from the Syntax
+/// Labs team, the same certificate the release job signs with. Another Syntax Labs app or a
+/// development-signed build is refused.
 public struct GitHubUpdates: UpdateProviding {
     public static let repository = "rafay99-epic/Tally"
     static let assetName = "Tally.dmg"
     static let appInImage = "Tally.app"
-    static let requirement = #"anchor apple generic and certificate leaf[subject.OU] = "MGH5K382YN""#
+    static let requirement = #"anchor apple generic and identifier "com.syntaxlabtechnology.tally""#
+        + #" and certificate 1[field.1.2.840.113635.100.6.2.6] exists"#
+        + #" and certificate leaf[field.1.2.840.113635.100.6.1.13] exists"#
+        + #" and certificate leaf[subject.OU] = "MGH5K382YN""#
 
     public init() {}
 
@@ -108,7 +113,9 @@ public struct GitHubUpdates: UpdateProviding {
             try fm.createDirectory(at: mount, withIntermediateDirectories: true)
             try Self.run("/usr/bin/hdiutil", ["attach", downloaded.path, "-nobrowse", "-noautoopen", "-readonly", "-mountpoint", mount.path])
         } catch {
-            throw .badImage
+            // A full disk or a stuck mount, with the tool's own reason. `.badImage` is for an
+            // image that mounts but holds no Tally.app.
+            throw .failed(error.localizedDescription)
         }
         let source = mount.appending(path: Self.appInImage)
         guard fm.fileExists(atPath: source.path) else { throw .badImage }

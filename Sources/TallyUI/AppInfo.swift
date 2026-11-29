@@ -8,6 +8,8 @@ public enum AppInfo {
     public static var name: String { string("CFBundleName") ?? "Tally" }
     public static var version: String { string("CFBundleShortVersionString") ?? "" }
     public static var isDev: Bool { string("TallyChannel") == "dev" }
+    /// Release builds only: dev builds and `swift run` (no version) have nothing to update to.
+    public static var receivesUpdates: Bool { !isDev && !version.isEmpty }
     /// branch@sha, stamped on dev builds only.
     public static var buildInfo: String? { string("TallyBuildInfo") }
 

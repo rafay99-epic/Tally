@@ -30,7 +30,7 @@ actor FakeUpdates: UpdateProviding {
         UserDefaults.standard.removePersistentDomain(forName: suite)
     }
 
-    private func updater(enabled: Bool = true, relaunched: @escaping @MainActor () -> Void = {}) -> Updater {
+    private func updater(enabled: Bool = true, relaunched: @escaping @MainActor () -> Bool = { true }) -> Updater {
         Updater(provider: feed, prefs: PreferencesStore(defaults: UserDefaults(suiteName: suite)!),
                 currentVersion: "0.4", isEnabled: enabled, bundle: URL(fileURLWithPath: "/Applications/Tally.app"),
                 relaunch: relaunched)
@@ -66,7 +66,7 @@ actor FakeUpdates: UpdateProviding {
     @Test func `installs then relaunches, and keeps the app when install fails`() async {
         await feed.set(latest: .success(release))
         var relaunches = 0
-        let updater = updater { relaunches += 1 }
+        let updater = updater { relaunches += 1; return true }
 
         await feed.set(install: .failure(.untrusted))
         await updater.check()
@@ -79,6 +79,15 @@ actor FakeUpdates: UpdateProviding {
         await updater.install()
         #expect(relaunches == 1)
         #expect(await feed.installed == [release, release])
+    }
+
+    @Test func `says how to finish when Tally can't restart itself`() async {
+        await feed.set(latest: .success(release))
+        let updater = updater { false }
+        await updater.check()
+        await updater.install()
+        #expect(updater.status == .failed("Tally 0.5 is installed. Quit Tally and open it again to finish."))
+        #expect(!updater.isBusy)
     }
 
     @Test func `remembers the automatic check setting`() {
