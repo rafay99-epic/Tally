@@ -325,6 +325,9 @@ const HELP = `tally ${VERSION}: Command Code usage, from the Tally engine
   --channel dev    talk to Tally Dev     --no-start   don't start an engine`;
 
 const main = async (): Promise<void> => {
+  // `tally --help` would otherwise fall through to `status` and start an engine.
+  if (has("help")) return out(HELP);
+  if (has("version")) return out(VERSION);
   switch (args.command) {
     case "help":
     case "-h":
