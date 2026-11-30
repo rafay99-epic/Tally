@@ -1,0 +1,241 @@
+import { describe, expect, test } from "bun:test";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+
+import { DuplicateKey, KeyRejected, NoCmdLogin } from "@tally/contracts";
+
+import { makeEngine, settle, usage } from "./fakes.ts";
+
+const KEY_A = "user_aaaaaaaaaaaaaaaaaaaaaaaaaaaa1111";
+const KEY_B = "user_bbbbbbbbbbbbbbbbbbbbbbbbbbbb2222";
+
+describe("adding accounts", () => {
+  test("a good key is saved to the secret store and shows straight away", async () => {
+    const t = makeEngine();
+    t.api.answers.set(KEY_A, usage(1));
+    const view = await t.engine.add(KEY_A);
+    expect(view).toMatchObject({ label: "GOAT", keyHint: "user_…1111", state: { _tag: "Ready" } });
+    expect(view.fiveHour?.percent).toBe(25);
+    expect(t.secrets.items.get(view.id)).toBe(KEY_A);
+    await settle();
+    const s = t.engine.snapshot();
+    expect(s.focused).toBe(view.id);
+    expect(s.accounts[0]?.spend.today?.cost).toBe(1.5);
+    expect(s.accounts[0]?.studioUrl).toBe("https://commandcode.ai/syntax/settings/usage");
+    expect(s.menuBar._tag).toBe("Window");
+  });
+
+  test("a refused key, a duplicate, and a missing cmd login fail with typed errors", async () => {
+    const t = makeEngine();
+    expect(t.engine.add(KEY_A)).rejects.toBeInstanceOf(KeyRejected);
+    t.api.answers.set(KEY_A, usage());
+    await t.engine.add(` ${KEY_A}\n`);
+    expect(t.engine.add(KEY_A)).rejects.toBeInstanceOf(DuplicateKey);
+    expect(t.engine.addCmdLogin()).rejects.toBeInstanceOf(NoCmdLogin);
+  });
+
+  test("the second account of a plan gets a numbered label", async () => {
+    const t = makeEngine();
+    t.api.answers.set(KEY_A, usage());
+    t.api.answers.set(KEY_B, usage());
+    await t.engine.add(KEY_A);
+    expect((await t.engine.add(KEY_B)).label).toBe("GOAT 2");
+  });
+
+  test("the cmd login is read, never written", async () => {
+    const t = makeEngine();
+    t.writeCmd("auth.json", JSON.stringify({ apiKey: KEY_A }));
+    t.api.answers.set(KEY_A, usage());
+    expect((await t.engine.addCmdLogin("Mine")).label).toBe("Mine");
+    expect(t.engine.snapshot().cmdLogin).toEqual({ available: true, keyHint: "user_…1111" });
+  });
+});
+
+describe("refresh policy", () => {
+  test("a revoked key drops its numbers and stops being polled until re-checked", async () => {
+    const t = makeEngine();
+    t.api.answers.set(KEY_A, usage());
+    const { id } = await t.engine.add(KEY_A);
+    await settle();
+    t.api.answers.set(KEY_A, { kind: "revoked", status: 401 });
+    await t.engine.refreshAll();
+    let a = t.engine.snapshot().accounts[0]!;
+    expect(a.state).toEqual({ _tag: "Failed", problem: { kind: "revoked", status: 401 } });
+    expect(a.fiveHour).toBeNull();
+    expect(t.engine.snapshot().menuBar).toEqual({ _tag: "Revoked", account: id });
+
+    t.api.calls.length = 0;
+    await t.engine.refreshAll();
+    expect(t.api.calls).toEqual([]);
+
+    t.api.answers.set(KEY_A, usage(2));
+    await t.engine.refresh({ id });
+    a = t.engine.snapshot().accounts[0]!;
+    expect(a.state._tag).toBe("Ready");
+    expect(a.fiveHour?.used).toBe(2);
+  });
+
+  test("offline keeps the last good numbers as stale", async () => {
+    const t = makeEngine();
+    t.api.answers.set(KEY_A, usage(3));
+    await t.engine.add(KEY_A);
+    await settle();
+    t.api.answers.set(KEY_A, { kind: "offline", status: null });
+    await t.engine.refreshAll();
+    const a = t.engine.snapshot().accounts[0]!;
+    expect(a.state).toEqual({ _tag: "Stale", problem: { kind: "offline", status: null } });
+    expect(a.fiveHour?.used).toBe(3);
+  });
+
+  test("the subscription is re-read only every 6 hours", async () => {
+    let now = 1_000_000_000_000;
+    const t = makeEngine({ now: () => now });
+    t.api.answers.set(KEY_A, usage());
+    await t.engine.add(KEY_A);
+    await settle();
+    const subs = () => t.api.calls.filter((c) => c.startsWith("subscription")).length;
+    const afterAdd = subs();
+    now += 60_000;
+    await t.engine.refreshAll();
+    expect(subs()).toBe(afterAdd);
+    now += 6 * 3_600_000 + 1;
+    await t.engine.refreshAll();
+    expect(subs()).toBe(afterAdd + 1);
+  });
+
+  test("a read started before a key replace is dropped", async () => {
+    const t = makeEngine();
+    t.api.answers.set(KEY_A, usage(1));
+    t.api.answers.set(KEY_B, usage(3));
+    const { id } = await t.engine.add(KEY_A);
+    await settle();
+    let release!: () => void;
+    t.api.gate = new Promise((r) => (release = r));
+    const inFlight = t.engine.refreshAll();
+    await settle();
+    t.api.gate = null;
+    await t.engine.update({ id, key: KEY_B });
+    release();
+    await inFlight;
+    await settle();
+    expect(t.engine.snapshot().accounts[0]?.fiveHour?.used).toBe(3);
+    expect(t.engine.snapshot().accounts[0]?.keyHint).toBe("user_…2222");
+  });
+
+  test("refresh on panel open skips fresh data unless an account was never read", async () => {
+    let now = 1_000_000_000_000;
+    const t = makeEngine({ now: () => now });
+    t.api.answers.set(KEY_A, usage());
+    await t.engine.add(KEY_A);
+    await settle();
+    await t.engine.refreshAll();
+    t.api.calls.length = 0;
+    now += 30_000;
+    await t.engine.refresh({ ifOlderThanMs: 60_000 });
+    expect(t.api.calls).toEqual([]);
+    now += 60_000;
+    await t.engine.refresh({ ifOlderThanMs: 60_000 });
+    expect(t.api.calls.some((c) => c.startsWith("usage"))).toBe(true);
+  });
+
+  test("disabled accounts are never fetched", async () => {
+    const t = makeEngine();
+    t.api.answers.set(KEY_A, usage());
+    const { id } = await t.engine.add(KEY_A);
+    await settle();
+    await t.engine.update({ id, enabled: false });
+    t.api.calls.length = 0;
+    await t.engine.refreshAll();
+    expect(t.api.calls).toEqual([]);
+    expect(t.engine.snapshot().accounts[0]?.state._tag).toBe("Disabled");
+  });
+});
+
+describe("keys never leak", () => {
+  test("not in the database, the logs, or the snapshot", async () => {
+    const t = makeEngine();
+    t.api.answers.set(KEY_A, usage());
+    await t.engine.add(KEY_A);
+    t.api.answers.set(KEY_A, { kind: "server", status: 503 });
+    await t.engine.refreshAll();
+    t.log.info("test", "raw", { note: `Bearer ${KEY_A}`, key: KEY_A });
+    await settle();
+    expect(t.logText()).not.toContain(KEY_A);
+    expect(JSON.stringify(t.engine.snapshot())).not.toContain(KEY_A);
+    const dump = t.store.db.query<Record<string, unknown>, []>("SELECT * FROM accounts").all();
+    expect(JSON.stringify(dump)).not.toContain(KEY_A);
+    expect(await t.engine.revealKey(t.engine.snapshot().accounts[0]!.id)).toBe(KEY_A);
+    expect(t.logText()).toContain("key revealed");
+  });
+});
+
+describe("cmd logs", () => {
+  test("turns are read incrementally into models and projects", async () => {
+    const t = makeEngine();
+    const folder = join(t.cmdRoot, "projects", "users-me-code-tally");
+    mkdirSync(folder, { recursive: true });
+    const line = (model: string, cost: number) =>
+      JSON.stringify({ timestamp: new Date().toISOString(), model, usage: { inputTokens: 100, outputTokens: 10, cacheReadTokens: 50, costUsd: cost } });
+    writeFileSync(join(folder, "s.jsonl"), `${line("z-ai/glm-5.3-flash", 1)}\n${line("z-ai/glm-5.3-flash", 2)}\n{"half":`);
+    await t.engine.refreshAll();
+    let s = t.engine.snapshot();
+    expect(s.models.today).toHaveLength(1);
+    expect(s.models.today[0]).toMatchObject({ name: "glm-5.3-flash", cost: 3, turns: 2, cacheHitRate: 0.5 });
+    expect(s.projects.today[0]?.name).toBe("tally");
+    writeFileSync(join(folder, "s.jsonl"), `${line("z-ai/glm-5.3-flash", 1)}\n${line("z-ai/glm-5.3-flash", 2)}\n${line("ox", 4)}\n`);
+    await t.engine.refreshAll();
+    s = t.engine.snapshot();
+    expect(s.models.today.map((m) => m.name)).toEqual(["ox", "glm-5.3-flash"]);
+    expect(s.models.today[1]?.turns).toBe(2);
+  });
+});
+
+describe("v0.5 import", () => {
+  test("accounts keep their ids, keys move to the secret store, history becomes readings", async () => {
+    const t = makeEngine();
+    t.api.answers.set(KEY_A, usage());
+    const id = "11111111-2222-3333-4444-555555555555";
+    const now = Date.now();
+    const result = await t.engine.importLegacy({
+      accounts: [{ id, label: "Work", enabled: true, key: KEY_A }],
+      focused: id,
+      refreshMinutes: 15,
+      history: { [id]: [{ at: now - 60_000, used: 1, cap: 4, resetsAt: null }] },
+    });
+    expect(result).toEqual({ imported: 1, skipped: 0 });
+    expect(t.secrets.items.get(id)).toBe(KEY_A);
+    expect(t.engine.settings.refreshMinutes).toBe(15);
+    await settle();
+    const s = t.engine.snapshot();
+    expect(s.accounts[0]).toMatchObject({ id, label: "Work", state: { _tag: "Ready" } });
+    expect(s.accounts[0]!.spark.length).toBeGreaterThanOrEqual(2);
+    expect((await t.engine.importLegacy({ accounts: [{ id, label: "Work", enabled: true, key: KEY_A }], focused: null, refreshMinutes: null, history: {} })).skipped).toBe(1);
+  });
+});
+
+describe("large cmd logs", () => {
+  test("files bigger than one read chunk are read whole, a half-written line waits", async () => {
+    const t = makeEngine();
+    const folder = join(t.cmdRoot, "projects", "users-me-code-big");
+    mkdirSync(folder, { recursive: true });
+    const line = JSON.stringify({ timestamp: new Date().toISOString(), model: "m", usage: { inputTokens: 1, outputTokens: 1, cacheReadTokens: 0, costUsd: 0.01 }, pad: "x".repeat(900) });
+    const count = 6_000; // ~5.6 MB, more than the 4 MB chunk
+    writeFileSync(join(folder, "s.jsonl"), `${`${line}\n`.repeat(count)}{"half":`);
+    await t.engine.refreshAll();
+    expect(t.store.countTurns()).toBe(count);
+    writeFileSync(join(folder, "s.jsonl"), `${`${line}\n`.repeat(count)}${line}\n`);
+    await t.engine.refreshAll();
+    expect(t.store.countTurns()).toBe(count + 1);
+  });
+});
+
+describe("concurrent adds", () => {
+  test("the same key added twice at once makes one account", async () => {
+    const t = makeEngine();
+    t.api.answers.set(KEY_A, usage());
+    const results = await Promise.allSettled([t.engine.add(KEY_A), t.engine.add(KEY_A)]);
+    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    expect(results.find((r) => r.status === "rejected")?.reason).toBeInstanceOf(DuplicateKey);
+    expect(t.store.accounts()).toHaveLength(1);
+  });
+});

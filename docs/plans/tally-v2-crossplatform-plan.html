@@ -1,0 +1,724 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tally v2 Engine Plan</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #000; --fg: #fff; --muted: #a8a8a8; --line: #262626; --line-strong: #3a3a3a; --code-bg: #0c0c0c;
+  --ok: #4ade80; --warn: #fbbf24; --bad: #f87171; --info: #7dd3fc;
+  --sans: "IBM Plex Sans", -apple-system, system-ui, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+* { box-sizing: border-box; }
+html { background: var(--bg); }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.55 var(--sans); -webkit-font-smoothing: antialiased; }
+a { color: var(--info); }
+a:focus-visible { outline: 2px solid var(--info); outline-offset: 2px; }
+.wrap { max-width: 1180px; margin: 0 auto; padding: 32px 16px 64px; display: grid; gap: 40px; grid-template-columns: 1fr; }
+@media (min-width: 1000px) { .wrap { grid-template-columns: 210px minmax(0, 1fr); } }
+nav { font-size: 13px; }
+@media (min-width: 1000px) { nav { position: sticky; top: 24px; align-self: start; max-height: calc(100vh - 48px); overflow-y: auto; } }
+nav ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+nav a { color: var(--muted); text-decoration: none; }
+nav a:hover { color: var(--fg); }
+main { min-width: 0; }
+h1 { font-size: 28px; line-height: 1.2; margin: 0 0 8px; font-weight: 600; }
+h2 { font-size: 19px; margin: 48px 0 12px; font-weight: 600; padding-top: 12px; border-top: 1px solid var(--line); }
+h3 { font-size: 15px; margin: 24px 0 8px; font-weight: 600; }
+p { margin: 0 0 12px; max-width: 80ch; }
+ul, ol { margin: 0 0 12px; padding-left: 20px; max-width: 82ch; }
+li { margin: 2px 0; }
+code { font: 13px var(--mono); }
+p code, li code, td code { background: var(--code-bg); border: 1px solid var(--line); padding: 0 4px; border-radius: 3px; }
+pre { background: var(--code-bg); border: 1px solid var(--line); padding: 12px 14px; overflow-x: auto; margin: 0 0 16px; border-radius: 4px; }
+pre code { font-size: 12.5px; line-height: 1.55; }
+.kw { color: #c4b5fd; } .ty { color: #7dd3fc; } .cm { color: #8a8a8a; } .st { color: #86efac; }
+.lede { font-size: 16px; max-width: 78ch; }
+.meta { color: var(--muted); font-size: 13px; margin-bottom: 20px; }
+.tbl { overflow-x: auto; margin: 0 0 16px; }
+table { border-collapse: collapse; width: 100%; font-size: 13.5px; }
+th, td { text-align: left; vertical-align: top; padding: 7px 10px 7px 0; border-bottom: 1px solid var(--line); }
+th { font-weight: 600; color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+.tag { font: 500 11px var(--mono); letter-spacing: .02em; white-space: nowrap; }
+.t-ok { color: var(--ok); } .t-warn { color: var(--warn); } .t-bad { color: var(--bad); } .t-info { color: var(--info); }
+.callout { border-left: 3px solid var(--warn); padding: 4px 0 4px 14px; margin: 0 0 16px; }
+.callout.ok { border-color: var(--ok); }
+.callout p:last-child, .callout ul:last-child { margin-bottom: 0; }
+svg { max-width: 100%; height: auto; display: block; margin: 8px 0 16px; }
+svg text { font-family: var(--mono); font-size: 13px; fill: var(--fg); }
+svg .sub { fill: var(--muted); font-size: 11px; font-family: var(--sans); }
+svg .box { fill: #000; stroke: var(--line-strong); }
+svg .box.core { stroke: var(--fg); }
+svg .box.app { stroke: var(--info); }
+svg .box.os { stroke: var(--warn); }
+svg .box.later { stroke-dasharray: 5 4; }
+svg .edge { stroke: #6b6b6b; fill: none; stroke-width: 1.3; }
+svg .edge.ws { stroke: var(--info); }
+svg .edge.io { stroke: var(--warn); stroke-dasharray: 5 4; }
+svg .lbl { fill: var(--muted); font-size: 11px; font-family: var(--mono); }
+.steps { counter-reset: s; list-style: none; padding-left: 0; }
+.steps li { counter-increment: s; padding-left: 32px; position: relative; margin: 6px 0; }
+.steps li::before { content: counter(s); position: absolute; left: 0; top: 0; font: 600 12px var(--mono); color: var(--muted); width: 22px; text-align: right; }
+.phase { display: grid; grid-template-columns: 1fr; gap: 4px 16px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+@media (min-width: 760px) { .phase { grid-template-columns: 56px 1fr; } }
+.phase-n { font: 600 13px var(--mono); color: var(--muted); padding-top: 2px; }
+.phase h3 { margin: 0 0 4px; }
+.phase p, .phase ul { font-size: 14px; margin-bottom: 6px; }
+.done { color: var(--muted); font-size: 13px; }
+.done b { color: var(--fg); font-weight: 500; }
+footer { margin-top: 56px; padding-top: 12px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12.5px; }
+@media print {
+  :root { --bg: #fff; --fg: #000; --muted: #444; --line: #ccc; --line-strong: #999; --code-bg: #f6f6f6; }
+  nav { display: none; } .wrap { grid-template-columns: 1fr; } svg .box { fill: #fff; }
+  pre, .phase, tr { break-inside: avoid; }
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+<nav aria-label="Sections">
+  <ol>
+    <li><a href="#decision">1. Decision and scope</a></li>
+    <li><a href="#principles">2. Principles</a></li>
+    <li><a href="#repo">3. Repo layout</a></li>
+    <li><a href="#runtime">4. Processes</a></li>
+    <li><a href="#lifecycle">5. Lifecycle</a></li>
+    <li><a href="#contracts">6. Contracts</a></li>
+    <li><a href="#wire">7. Wire protocol</a></li>
+    <li><a href="#server">8. The server</a></li>
+    <li><a href="#logs">8a. Logs and diagnosis</a></li>
+    <li><a href="#api">9. Command Code API use</a></li>
+    <li><a href="#db">10. Database</a></li>
+    <li><a href="#secrets">11. Secrets</a></li>
+    <li><a href="#mac">12. The Mac app</a></li>
+    <li><a href="#widgets">13. Widgets</a></li>
+    <li><a href="#cli">14. CLI</a></li>
+    <li><a href="#features">15. Every feature, mapped</a></li>
+    <li><a href="#tests">16. Testing</a></li>
+    <li><a href="#release">17. Build and release</a></li>
+    <li><a href="#later">18. Windows and Linux later</a></li>
+    <li><a href="#phases">19. Phases</a></li>
+    <li><a href="#rules">20. CLAUDE.md changes</a></li>
+    <li><a href="#questions">21. Decisions</a></li>
+  </ol>
+</nav>
+
+<main>
+<h1>Tally v2: a Bun + Effect engine with a SwiftUI app on top</h1>
+<p class="meta">Plan B, final. Chosen 2026-11-29 over <a href="https://pagepilot.rafay99.com/p/3af547dc491f43788bb74cd0d7b50123">Plan A</a>. Patterns taken from Vitals (<code>apps/gateway</code>, <code>GatewayProcess.swift</code>) and T3 Code (<code>apps/server</code>, <code>packages/contracts</code>, <code>apps/desktop</code>). Nothing here is built yet.</p>
+<p class="lede">One small local server, <code>tally serve</code>, owns everything that matters: polling Command Code, reading the <code>cmd</code> logs, the SQLite database, the API keys in the Keychain, and every number Tally shows. It speaks one typed Effect RPC contract over a localhost WebSocket. The SwiftUI menu bar app, the widgets and the <code>tally</code> CLI are clients of it. A Windows or Linux Electron app later is one more client, and the server doesn't change.</p>
+
+<h2 id="decision">1. Decision and scope</h2>
+<div class="tbl"><table>
+  <thead><tr><th>Now</th><th>Later (seams ready, not built)</th><th>Not planned</th></tr></thead>
+  <tbody><tr>
+    <td>
+      <ul>
+        <li><code>apps/server</code>: Bun + Effect 4 engine</li>
+        <li><code>apps/mac</code>: SwiftUI menu bar, Settings, onboarding, widgets</li>
+        <li><code>apps/cli</code>: <code>tally</code> CLI, same binary as the server; the engine also runs on its own with the app closed</li>
+        <li>Local log files for everything, plus <code>tally logs</code> and <code>tally doctor</code>, so an agent can diagnose any failure</li>
+        <li><code>apps/marketing</code>: empty folder with a README, for the site and launch announcement</li>
+        <li>All 12 features plus everything v0.5 does</li>
+      </ul>
+    </td>
+    <td>
+      <ul>
+        <li><code>apps/desktop</code>: Electron wrapper for Windows and Linux (T3 Code style)</li>
+        <li><code>apps/web</code>: React UI the Electron app renders</li>
+        <li>The marketing site itself</li>
+        <li>Remote and phone access (Vitals' Tailscale and pairing code)</li>
+      </ul>
+    </td>
+    <td>
+      <ul>
+        <li>A localhost HTTP API for third parties</li>
+        <li>Other providers than Command Code</li>
+        <li>Writing <code>~/.commandcode/auth.json</code></li>
+        <li>Sentry or any telemetry: nothing leaves the Mac except Command Code API calls and the GitHub update check</li>
+      </ul>
+    </td>
+  </tr></tbody>
+</table></div>
+
+<h2 id="principles">2. Principles</h2>
+<ol>
+  <li><b>The engine computes, shells format.</b> Pace, "runs out at", roomiest account, rollups, plan fit and alert crossings are worked out once, in TypeScript, and sent ready to show. SwiftUI and a future Electron UI never redo math, so they can't disagree.</li>
+  <li><b>One protocol for every client.</b> Swift, the CLI and later Electron all use the same <code>TallyRpc</code> over WebSocket. Stdio is only for starting and stopping the engine.</li>
+  <li><b>Nothing Mac-only in the server.</b> No <code>security</code>, <code>launchctl</code> or <code>open</code> calls, no hardcoded <code>~/Library</code>. Sleep and wake come from the shell over RPC. Paths come from one per-OS helper. CI runs the server tests on macOS, Linux and Windows from day one.</li>
+  <li><b>Keys never leave the engine</b>, except the one explicit "Copy key for cmd" request. The snapshot carries <code>keyHint</code> only.</li>
+  <li><b>The Mac stays native.</b> Static status item, system materials, Vitals' design language, no spinners. The engine is invisible.</li>
+  <li><b>Small.</b> One compiled Bun binary for both server and CLI. No Tailscale, pairing or multi-user auth until a remote client exists.</li>
+  <li><b>Everything leaves a trail on disk.</b> Every refresh, reading, error, crash, restart and RPC failure goes to local JSON-lines log files that an agent can read and reason about. No remote error reporting.</li>
+  <li><b>The engine doesn't need the app.</b> The app starts it when needed, but <code>tally serve</code> (or any CLI command) runs it with the app closed, and the app attaches to an engine that's already running.</li>
+</ol>
+
+<h2 id="repo">3. Repo layout</h2>
+<pre><code>Tally/                              <span class="cm"># pnpm workspaces + turbo, catalog pins effect 4.0.5 like Vitals</span>
+├── apps/
+│   ├── server/                     <span class="cm"># the engine, as a library: TallyServer layer + serve()</span>
+│   │   └── src/{Config,lifecycle,persistence,secrets,commandcode,cmd,engine,rpc}/
+│   ├── cli/                        <span class="cm"># bin.ts: `tally serve` runs the server, everything else is a client</span>
+│   ├── mac/                        <span class="cm"># Swift</span>
+│   │   ├── project.yml             <span class="cm"># XcodeGen: Tally.app, TallyWidget.appex</span>
+│   │   ├── App/                    <span class="cm"># AppDelegate, status item, popover, hotkey, notifications, updater</span>
+│   │   ├── Widget/                 <span class="cm"># WidgetKit extension + App Intents</span>
+│   │   └── Packages/TallyKit/      <span class="cm"># Swift package, see section 12</span>
+│   ├── marketing/                  <span class="cm"># README only for now</span>
+│   ├── desktop/                    <span class="cm"># later: Electron</span>
+│   └── web/                        <span class="cm"># later: React</span>
+├── packages/
+│   ├── contracts/                  <span class="cm"># Effect Schema: domain, errors, TallyRpc, PROTOCOL_VERSION, fixtures/</span>
+│   ├── core/                       <span class="cm"># pure functions: pace, forecast, rollups, plan fit, CSV, label summary</span>
+│   ├── client-runtime/             <span class="cm"># TS client: find engine, connect, auth, reconnect, snapshot store</span>
+│   └── shared/                     <span class="cm"># ids, per-OS paths, small utils</span>
+├── docs/plans/
+├── turbo.json  pnpm-workspace.yaml  package.json
+└── .github/workflows/ci.yml</code></pre>
+<div class="tbl"><table>
+  <thead><tr><th>Package</th><th>May import</th><th>Never</th></tr></thead>
+  <tbody>
+    <tr><td><code>contracts</code></td><td><code>effect</code></td><td>Bun APIs, Node APIs, anything with IO</td></tr>
+    <tr><td><code>core</code></td><td><code>contracts</code> types</td><td>Effect services, IO, clocks (time is a parameter)</td></tr>
+    <tr><td><code>server</code></td><td>contracts, core, shared, <code>@effect/platform-bun</code>, <code>bun:sqlite</code>, <code>Bun.secrets</code></td><td>UI, OS-specific shell commands</td></tr>
+    <tr><td><code>client-runtime</code></td><td>contracts, shared, <code>effect/rpc</code> client</td><td>server code</td></tr>
+    <tr><td><code>cli</code></td><td>client-runtime, core, and <code>server</code> only behind <code>serve</code> (lazy import)</td><td>direct DB or secret access</td></tr>
+    <tr><td><code>mac</code></td><td>the wire contract (via fixtures), AppKit, SwiftUI, WidgetKit</td><td>Command Code, the Keychain items the engine owns, the DB</td></tr>
+  </tbody>
+</table></div>
+
+<h2 id="runtime">4. Processes</h2>
+<svg viewBox="0 0 980 470" role="img" aria-labelledby="procTitle">
+  <title id="procTitle">Tally.app spawns tally serve; Swift, CLI and later Electron connect over WebSocket; Swift writes the widget file</title>
+  <rect class="box app" x="20" y="30" width="250" height="150" rx="4"/>
+  <text x="36" y="56">Tally.app (Swift)</text>
+  <text class="sub" x="36" y="78">EngineHost: spawn, supervise, stop</text>
+  <text class="sub" x="36" y="96">RpcClient: one WebSocket</text>
+  <text class="sub" x="36" y="114">EngineStore + feature models</text>
+  <text class="sub" x="36" y="132">status item, popover, Settings</text>
+  <text class="sub" x="36" y="150">hotkey, notifications, updater</text>
+  <text class="sub" x="36" y="168">writes widget.json</text>
+
+  <rect class="box core" x="380" y="30" width="250" height="230" rx="4"/>
+  <text x="396" y="56">tally serve</text>
+  <text class="sub" x="396" y="76">Contents/Helpers/tally (Bun binary)</text>
+  <text class="sub" x="396" y="100">Poller, LogScanner, Rollups, Alerts</text>
+  <text class="sub" x="396" y="118">Accounts, Settings, Power</text>
+  <text class="sub" x="396" y="136">SnapshotHub (SubscriptionRef)</text>
+  <text class="sub" x="396" y="154">EventHub (PubSub)</text>
+  <text class="sub" x="396" y="172">Store (bun:sqlite), Secrets</text>
+  <text class="sub" x="396" y="190">RpcServer ws://127.0.0.1:47900/rpc</text>
+  <text class="sub" x="396" y="208">InstanceLock, engine.json (0600)</text>
+  <text class="sub" x="396" y="240">no UI, no macOS-only calls</text>
+
+  <path class="edge io" d="M270 60 L378 60"/><text class="lbl" x="282" y="52">stdio: ready / EOF</text>
+  <path class="edge ws" d="M270 120 L378 120"/><text class="lbl" x="282" y="112">ws: TallyRpc</text>
+
+  <rect class="box app" x="20" y="230" width="250" height="60" rx="4"/>
+  <text x="36" y="254">tally (CLI)</text><text class="sub" x="36" y="274">reads engine.json, then ws</text>
+  <path class="edge ws" d="M270 260 C 320 260, 330 200, 378 200"/>
+
+  <rect class="box app later" x="20" y="320" width="250" height="60" rx="4"/>
+  <text x="36" y="344">Electron app (later)</text><text class="sub" x="36" y="364">spawns tally serve, renders apps/web</text>
+  <path class="edge ws" d="M270 350 C 330 350, 340 230, 378 230" stroke-dasharray="5 4"/>
+
+  <rect class="box app" x="20" y="400" width="250" height="56" rx="4"/>
+  <text x="36" y="424">TallyWidget.appex</text><text class="sub" x="36" y="442">sandboxed, reads widget.json only</text>
+  <path class="edge" d="M110 180 L110 398"/><text class="lbl" x="118" y="392">app group file</text>
+
+  <rect class="box os" x="720" y="30" width="240" height="50" rx="4"/><text x="736" y="52">api.commandcode.ai</text><text class="sub" x="736" y="70">credits, summary, plan, whoami</text>
+  <rect class="box os" x="720" y="96" width="240" height="50" rx="4"/><text x="736" y="118">~/.commandcode</text><text class="sub" x="736" y="136">projects/*.jsonl, auth.json (read)</text>
+  <rect class="box os" x="720" y="162" width="240" height="50" rx="4"/><text x="736" y="184">Keychain</text><text class="sub" x="736" y="202">via Bun.secrets</text>
+  <rect class="box os" x="720" y="228" width="240" height="50" rx="4"/><text x="736" y="250">tally.sqlite</text><text class="sub" x="736" y="268">Application Support/&lt;bundle id&gt;</text>
+  <path class="edge" d="M630 70 L718 55"/>
+  <path class="edge" d="M630 120 L718 121"/>
+  <path class="edge" d="M630 170 L718 187"/>
+  <path class="edge" d="M630 220 L718 253"/>
+</svg>
+
+<h2 id="lifecycle">5. Lifecycle</h2>
+<h3>Start</h3>
+<ol class="steps">
+  <li><code>AppDelegate</code> builds <code>EngineHost</code> and calls <code>start()</code>.</li>
+  <li>If <code>engine.json</code> exists and its engine answers <code>engine.info</code> with the same version as the bundled binary, the app <b>attaches</b> to it and skips spawning. If it's an older version, the app calls <code>engine.shutdown</code> on it and spawns its own.</li>
+  <li>Otherwise <code>EngineHost</code> runs <code>Contents/Helpers/tally serve --channel stable --data-dir &lt;Application Support/bundle id&gt; --parent-pid &lt;pid&gt;</code> with pipes on stdin and stdout, as Vitals' <code>GatewayProcess.swift</code> does.</li>
+  <li>The engine takes <code>engine.lock</code>. If another engine for this channel holds it, it prints <code>{"t":"busy","port":…}</code> and exits; Swift connects to that one instead.</li>
+  <li>The engine opens SQLite, runs migrations, generates a random 32-byte token, binds <code>127.0.0.1:47900</code> (dev: <code>47901</code>; falls back to a free port), and writes <code>engine.json</code> <code>{pid, port, token, protocol, version}</code> at mode 0600.</li>
+  <li>It prints one line: <code>{"t":"ready","port":47900,"token":"…","protocol":1}</code>.</li>
+  <li><code>RpcClient</code> opens <code>ws://127.0.0.1:47900/rpc</code> with <code>Authorization: Bearer &lt;token&gt;</code>, calls <code>engine.info</code>, then subscribes to <code>snapshot.watch</code> and <code>events.watch</code>.</li>
+  <li>On the first launch after v0.5, Swift runs the one-time key and history import (section 11) before the first refresh.</li>
+</ol>
+<h3>Run, sleep, quit, crash</h3>
+<div class="tbl"><table>
+  <thead><tr><th>Event</th><th>What happens</th></tr></thead>
+  <tbody>
+    <tr><td>Panel closed, Settings closed</td><td>Engine keeps polling. Nothing changes; it's always on while Tally runs.</td></tr>
+    <tr><td>Mac sleeps / wakes</td><td>Swift calls <code>power.set({awake:false})</code> on <code>willSleep</code>; on wake waits 10 s for Wi-Fi, then <code>power.set({awake:true})</code>. The engine pauses and resumes its schedule. Electron later does the same with <code>powerMonitor</code>.</td></tr>
+    <tr><td>Panel opens</td><td><code>refresh({ifOlderThanMs: 60000})</code>, so stale data is re-read, as today.</td></tr>
+    <tr><td>Quit Tally (engine it spawned)</td><td>Swift closes stdin. The engine sees EOF, finishes in-flight writes, releases the lock, deletes <code>engine.json</code>, exits within 2 s; Swift sends SIGTERM if it hasn't.</td></tr>
+    <tr><td>Quit Tally (engine it attached to)</td><td>The app disconnects and leaves the engine running. It only stops engines it started.</td></tr>
+    <tr><td>Standalone engine</td><td><code>tally serve</code> runs in the foreground until Ctrl-C. <code>tally serve --background</code> detaches, writes <code>engine.json</code> and runs until <code>tally stop</code> (which calls <code>engine.shutdown</code>). Any CLI command starts a background engine first if none is running (<code>--no-start</code> turns that off). Polling, history and alerts in the database keep going with the app closed.</td></tr>
+    <tr><td>Engine crashes</td><td>Restart with backoff 0.5 s to 10 s, reset after 30 s of uptime, generation counter ignores stale exits (Vitals' rules). The UI keeps the last snapshot and shows "Reconnecting…" as text.</td></tr>
+    <tr><td>Tally crashes</td><td>stdin closes, the engine exits. <code>--parent-pid</code> is a second check if the pipe is inherited somewhere odd.</td></tr>
+    <tr><td>Socket drops, engine alive</td><td><code>RpcClient</code> reconnects with jittered backoff and re-subscribes; the first chunk of <code>snapshot.watch</code> is always the full current snapshot, so nothing is lost.</td></tr>
+    <tr><td>CLI with Tally closed</td><td>No live engine: the CLI starts <code>tally serve --background</code>, waits for <code>engine.json</code>, then runs the command. The same headless engine is how a Linux server would use Tally.</td></tr>
+    <tr><td>App updated while a standalone engine runs</td><td>On next launch the app sees an older engine version, shuts it down and starts the new one. The CLI symlink points at the new binary already.</td></tr>
+  </tbody>
+</table></div>
+
+<h2 id="contracts">6. Contracts (<code>packages/contracts</code>)</h2>
+<p>Effect Schema is the single source of truth. Times are epoch milliseconds on the wire so Swift decodes them as plain numbers. Every view type is what a screen shows, already computed.</p>
+<pre><code><span class="cm">// domain.ts (sketch, Effect 4 idioms as in Vitals' contracts)</span>
+<span class="kw">export const</span> AccountId = Schema.String.pipe(Schema.brand(<span class="st">"AccountId"</span>))
+<span class="kw">export const</span> Millis = Schema.Number
+
+<span class="kw">export const</span> Forecast = Schema.Union([
+  Schema.TaggedStruct(<span class="st">"CapAt"</span>, { at: Millis }),        <span class="cm">// "runs out at 16:40"</span>
+  Schema.TaggedStruct(<span class="st">"ResetsFirst"</span>, {}),              <span class="cm">// resets before you hit it</span>
+  Schema.TaggedStruct(<span class="st">"Idle"</span>, {}),
+])
+
+<span class="kw">export const</span> WindowView = Schema.Struct({
+  used: Schema.Number, cap: Schema.Number, percent: Schema.Int,
+  resetsAt: Schema.NullOr(Millis), forecast: Forecast,
+})
+
+<span class="kw">export const</span> AccountState = Schema.Union([
+  Schema.TaggedStruct(<span class="st">"Ready"</span>, {}),
+  Schema.TaggedStruct(<span class="st">"Stale"</span>, { error: FetchProblem }),   <span class="cm">// numbers kept, error shown</span>
+  Schema.TaggedStruct(<span class="st">"Failed"</span>, { error: FetchProblem }),
+  Schema.TaggedStruct(<span class="st">"Disabled"</span>, {}),
+])
+<span class="kw">export const</span> FetchProblem = Schema.Literals([<span class="st">"revoked"</span>, <span class="st">"offline"</span>, <span class="st">"server"</span>, <span class="st">"unreadable"</span>, <span class="st">"secretStore"</span>])
+
+<span class="kw">export const</span> AccountView = Schema.Struct({
+  id: AccountId, name: Schema.String, keyHint: Schema.String, state: AccountState,
+  fiveHour: Schema.NullOr(WindowView), weekly: Schema.NullOr(WindowView), monthly: Schema.NullOr(WindowView),
+  monthlyRemaining: Schema.Number,
+  plan: Schema.NullOr(Schema.Struct({ id: Schema.String, name: Schema.String, renewsAt: Schema.NullOr(Millis) })),
+  spend: Schema.Struct({ period: Schema.NullOr(Spend), today: Schema.NullOr(Spend) }),
+  spark: Schema.Array(Schema.Number),        <span class="cm">// 24 h of 5 hour fractions, 48 points max</span>
+  studioUrl: Schema.NullOr(Schema.String),
+  checking: Schema.Boolean,
+})
+
+<span class="kw">export const</span> Snapshot = Schema.Struct({
+  protocol: Schema.Literal(PROTOCOL_VERSION), takenAt: Millis, lastRefresh: Schema.NullOr(Millis),
+  accounts: Schema.Array(AccountView),
+  focused: Schema.NullOr(AccountId), roomiest: Schema.NullOr(AccountId),
+  menuBar: MenuBarView,                       <span class="cm">// idle | revoked | window(account, WindowView), per label style</span>
+  today: Schema.Struct({ cost: Schema.Number, counted: Schema.Int, of: Schema.Int }),
+  models: Schema.Array(ModelView),            <span class="cm">// cost, tokens, turns, cacheHitRate, costPerRequest</span>
+  projects: Schema.Array(ProjectView),        <span class="cm">// same fields, per ~/.commandcode/projects folder</span>
+  settings: Settings,
+  cmdLogin: Schema.Struct({ available: Schema.Boolean, keyHint: Schema.NullOr(Schema.String) }),
+})
+
+<span class="kw">export class</span> <span class="ty">KeyRejected</span> <span class="kw">extends</span> Schema.TaggedError&lt;KeyRejected&gt;()(<span class="st">"KeyRejected"</span>, { problem: FetchProblem }) {}
+<span class="kw">export class</span> <span class="ty">NotFound</span> <span class="kw">extends</span> Schema.TaggedError&lt;NotFound&gt;()(<span class="st">"NotFound"</span>, { id: AccountId }) {}
+<span class="kw">export class</span> <span class="ty">SecretStoreError</span> <span class="kw">extends</span> Schema.TaggedError&lt;SecretStoreError&gt;()(<span class="st">"SecretStoreError"</span>, { message: Schema.String }) {}</code></pre>
+
+<h3>The RPC group</h3>
+<pre><code><span class="cm">// rpc.ts: one group, streams are RPCs with stream: true (T3 Code and Vitals both do this)</span>
+<span class="kw">export const</span> <span class="ty">TallyRpc</span> = RpcGroup.make(
+  Rpc.make(<span class="st">"engine.info"</span>,        { payload: Empty, success: EngineInfo }),
+  Rpc.make(<span class="st">"engine.shutdown"</span>,    { payload: Empty }),
+  Rpc.make(<span class="st">"engine.doctor"</span>,      { payload: Empty, success: DoctorReport }),
+  Rpc.make(<span class="st">"snapshot.watch"</span>,     { payload: Empty, success: Snapshot, stream: <span class="kw">true</span> }),
+  Rpc.make(<span class="st">"events.watch"</span>,       { payload: Empty, success: EngineEvent, stream: <span class="kw">true</span> }),
+  Rpc.make(<span class="st">"history.days"</span>,       { payload: HistoryQuery, success: Schema.Array(DailyRollup), error: NotFound }),
+  Rpc.make(<span class="st">"accounts.probe"</span>,     { payload: KeyInput, success: Probe, error: KeyRejected }),
+  Rpc.make(<span class="st">"accounts.add"</span>,       { payload: AddAccount, success: AccountId, error: Schema.Union([KeyRejected, SecretStoreError]) }),
+  Rpc.make(<span class="st">"accounts.addCmdLogin"</span>, { payload: Empty, success: AccountId, error: Schema.Union([KeyRejected, CmdLoginMissing, SecretStoreError]) }),
+  Rpc.make(<span class="st">"accounts.update"</span>,    { payload: AccountPatch, error: Schema.Union([NotFound, KeyRejected, SecretStoreError]) }),
+  Rpc.make(<span class="st">"accounts.reorder"</span>,   { payload: Schema.Struct({ ids: Schema.Array(AccountId) }) }),
+  Rpc.make(<span class="st">"accounts.remove"</span>,    { payload: AccountRef, error: NotFound }),
+  Rpc.make(<span class="st">"accounts.revealKey"</span>, { payload: AccountRef, success: Schema.Redacted(Schema.String), error: Schema.Union([NotFound, SecretStoreError]) }),
+  Rpc.make(<span class="st">"refresh"</span>,            { payload: RefreshInput }),     <span class="cm">// { account?, ifOlderThanMs? }</span>
+  Rpc.make(<span class="st">"settings.update"</span>,    { payload: SettingsPatch, success: Settings }),
+  Rpc.make(<span class="st">"power.set"</span>,          { payload: Schema.Struct({ awake: Schema.Boolean }) }),
+  Rpc.make(<span class="st">"export.csv"</span>,         { payload: ExportQuery, success: Schema.String }),
+)</code></pre>
+<div class="tbl"><table>
+  <thead><tr><th>Method</th><th>Kind</th><th>Mac</th><th>CLI</th><th>Notes</th></tr></thead>
+  <tbody>
+    <tr><td><code>snapshot.watch</code></td><td>stream</td><td>always on</td><td><code>status</code>, <code>watch</code></td><td>First chunk is the full snapshot; then one per change, throttled to 4/s, deduped by structural equality</td></tr>
+    <tr><td><code>events.watch</code></td><td>stream</td><td>alerts</td><td><code>watch --events</code></td><td><code>AlertFired</code>, <code>KeyRevoked</code>, <code>RefreshFailed</code>; not replayed after reconnect</td></tr>
+    <tr><td><code>history.days</code></td><td>request</td><td>History, large widget</td><td><code>history</code></td><td>Up to 90 days per account; not in the snapshot to keep it small</td></tr>
+    <tr><td><code>accounts.probe</code> / <code>add</code> / <code>addCmdLogin</code></td><td>request</td><td>onboarding, Settings</td><td><code>accounts add</code></td><td>Keys sent as <code>Schema.Redacted</code>; never logged</td></tr>
+    <tr><td><code>accounts.update</code> / <code>reorder</code> / <code>remove</code></td><td>request</td><td>Settings</td><td><code>accounts …</code></td><td>Update covers rename, enable, focus, replace key</td></tr>
+    <tr><td><code>accounts.revealKey</code></td><td>request</td><td>"Copy key for cmd"</td><td>no</td><td>The only path a key leaves the engine; logged as an event without the key</td></tr>
+    <tr><td><code>refresh</code></td><td>request</td><td>panel open, Check now, Re-check</td><td><code>refresh</code></td><td>Returns when the reads finish</td></tr>
+    <tr><td><code>settings.update</code></td><td>request</td><td>Settings</td><td><code>config set</code></td><td>Refresh interval, label style, hotkey preset, alerts</td></tr>
+    <tr><td><code>power.set</code></td><td>request</td><td>sleep/wake</td><td>no</td><td>Keeps OS power APIs in the shell</td></tr>
+    <tr><td><code>export.csv</code></td><td>request</td><td>Export, Copy summary</td><td><code>export</code></td><td>Daily rollups or per-turn rows</td></tr>
+    <tr><td><code>engine.shutdown</code></td><td>request</td><td>replacing an old engine</td><td><code>stop</code></td><td>Graceful: finish writes, release lock, remove <code>engine.json</code></td></tr>
+    <tr><td><code>engine.doctor</code></td><td>request</td><td>Settings › Diagnostics</td><td><code>doctor</code></td><td>Versions, paths, uptime, DB stats, secret store reachable, per-account last success and last error, recent errors</td></tr>
+  </tbody>
+</table></div>
+
+<h2 id="wire">7. Wire protocol</h2>
+<p>Effect RPC's JSON serialization over one WebSocket per client. The frames are small and stable (from <code>effect@4.0.5</code> <code>rpc/RpcMessage.ts</code>), so a Swift client is a few hundred lines.</p>
+<pre><code><span class="cm">// client → server</span>
+{<span class="st">"_tag"</span>:<span class="st">"Request"</span>,<span class="st">"id"</span>:<span class="st">"1"</span>,<span class="st">"tag"</span>:<span class="st">"snapshot.watch"</span>,<span class="st">"payload"</span>:{},<span class="st">"headers"</span>:[]}
+{<span class="st">"_tag"</span>:<span class="st">"Ack"</span>,<span class="st">"requestId"</span>:<span class="st">"1"</span>}                 <span class="cm">// after each stream chunk</span>
+{<span class="st">"_tag"</span>:<span class="st">"Interrupt"</span>,<span class="st">"requestId"</span>:<span class="st">"1"</span>}           <span class="cm">// unsubscribe</span>
+{<span class="st">"_tag"</span>:<span class="st">"Ping"</span>}
+
+<span class="cm">// server → client</span>
+{<span class="st">"_tag"</span>:<span class="st">"Chunk"</span>,<span class="st">"requestId"</span>:<span class="st">"1"</span>,<span class="st">"values"</span>:[{<span class="cm">/* Snapshot */</span>}]}
+{<span class="st">"_tag"</span>:<span class="st">"Exit"</span>,<span class="st">"requestId"</span>:<span class="st">"2"</span>,<span class="st">"exit"</span>:{<span class="st">"_tag"</span>:<span class="st">"Success"</span>,<span class="st">"value"</span>:<span class="st">"acc_…"</span>}}
+{<span class="st">"_tag"</span>:<span class="st">"Exit"</span>,<span class="st">"requestId"</span>:<span class="st">"3"</span>,<span class="st">"exit"</span>:{<span class="st">"_tag"</span>:<span class="st">"Failure"</span>,<span class="st">"cause"</span>:[{<span class="st">"_tag"</span>:<span class="st">"Fail"</span>,<span class="st">"error"</span>:{<span class="st">"_tag"</span>:<span class="st">"KeyRejected"</span>,<span class="st">"problem"</span>:<span class="st">"revoked"</span>}}]}}
+{<span class="st">"_tag"</span>:<span class="st">"Pong"</span>}</code></pre>
+<ul>
+  <li><b>Auth.</b> Every upgrade needs <code>Authorization: Bearer &lt;token&gt;</code>. Requests with any <code>Origin</code> header that isn't on an allow list are rejected, and <code>Host</code> must be <code>127.0.0.1:&lt;port&gt;</code> or <code>localhost:&lt;port&gt;</code>. That blocks web pages and DNS rebinding from reaching the socket. The token rotates on every engine start.</li>
+  <li><b>Bind.</b> <code>127.0.0.1</code> only. No <code>0.0.0.0</code> mode until a remote feature exists, and then it goes through Vitals' Tailscale and pairing path.</li>
+  <li><b>Liveness.</b> Clients ping every 30 s; two missed pongs means reconnect.</li>
+  <li><b>Size budget.</b> A snapshot with 10 accounts stays under 64 KB (24 h sparks are downsampled to 48 points; history goes through <code>history.days</code>). A test fails if a fixture snapshot grows past the budget, following T3 Code's byte-budget tests.</li>
+  <li><b>Versioning.</b> <code>PROTOCOL_VERSION</code> in <code>engine.info</code> and the snapshot. The Mac app and its engine ship together so they always match. The CLI is the same binary. A future Electron app also bundles its own engine. Mismatch only happens with a stale <code>engine.json</code> from an old version: the client says "Restart Tally".</li>
+  <li><b>Swift typing.</b> Hand-written <code>Codable</code> mirrors in <code>TallyWire</code>, checked against JSON fixtures that the server tests write from real responses (<code>packages/contracts/fixtures/rpc/*.json</code>). <code>swift test</code> decodes every fixture, so a schema change that Swift doesn't follow fails CI. Codegen from <code>JSONSchema.make</code> is possible later; it isn't worth it at 17 methods.</li>
+</ul>
+
+<h2 id="server">8. The server (<code>apps/server</code>)</h2>
+<p>Effect 4 services, each with a live layer and a test layer, composed only in <code>serve()</code>. HTTP and WebSocket come from <code>@effect/platform-bun</code> with <code>HttpRouter</code> and <code>RpcServer</code>, exactly as Vitals' <code>app.ts</code> and <code>ws/route.ts</code> do.</p>
+<div class="tbl"><table>
+  <thead><tr><th>Service</th><th>Owns</th><th>Test layer</th><th>Ported from</th></tr></thead>
+  <tbody>
+    <tr><td><code>Config</code></td><td>flags (<code>--channel</code>, <code>--data-dir</code>, <code>--port</code>, <code>--parent-pid</code>), per-OS defaults via <code>shared/paths</code></td><td>in-memory</td><td><code>AppInfo</code></td></tr>
+    <tr><td><code>Stdio</code>, <code>InstanceLock</code>, <code>EngineFile</code></td><td>ready line, EOF shutdown (only when spawned by the app), lock, <code>engine.json</code>, <code>--background</code> detach</td><td>no-op</td><td>Vitals <code>Bridge.ts</code> (lifecycle part)</td></tr>
+    <tr><td><code>Logs</code></td><td>Effect <code>Logger</code> writing JSON lines to rotating files, crash files, redaction (section 8a)</td><td>in-memory sink</td><td>new</td></tr>
+    <tr><td><code>Store</code></td><td><code>bun:sqlite</code> with Vitals' <code>openDatabase</code> + migrations pattern; typed queries per table</td><td><code>:memory:</code></td><td><code>HistoryFile</code>, <code>PreferencesStore</code></td></tr>
+    <tr><td><code>Secrets</code></td><td><code>Bun.secrets</code> get/set/delete; service = bundle id per channel, name = account id</td><td><code>MemorySecrets</code></td><td><code>Keychain</code></td></tr>
+    <tr><td><code>CommandCode</code></td><td>four routes over Effect <code>HttpClient</code>, lenient Schema decoders, error mapping</td><td><code>FakeCommandCode</code> with fixtures</td><td><code>CommandCodeAPI</code></td></tr>
+    <tr><td><code>CmdLogin</code></td><td>reads <code>auth.json</code>; never writes</td><td>temp dir</td><td><code>CLILogin</code></td></tr>
+    <tr><td><code>LogScanner</code></td><td>incremental reads of <code>projects/*/*.jsonl</code>, offsets and turns in SQLite, project = folder name</td><td>temp dir</td><td><code>CLILogScanner</code></td></tr>
+    <tr><td><code>Accounts</code></td><td>account rows, key versions, CRUD, probe</td><td>uses fakes</td><td><code>AccountStore</code>, <code>KeyFlow</code></td></tr>
+    <tr><td><code>Settings</code></td><td><code>SubscriptionRef&lt;Settings&gt;</code> persisted in SQLite</td><td>in-memory</td><td><code>PreferencesStore</code></td></tr>
+    <tr><td><code>Power</code></td><td><code>SubscriptionRef&lt;boolean&gt;</code> set by <code>power.set</code></td><td>in-memory</td><td>sleep observers in <code>AppDelegate</code></td></tr>
+    <tr><td><code>Poller</code></td><td>the refresh policy (below)</td><td><code>TestClock</code></td><td><code>UsageStore</code></td></tr>
+    <tr><td><code>Rollups</code></td><td>daily rollups, plan fit inputs; pure math in <code>core</code></td><td>in-memory DB</td><td>new</td></tr>
+    <tr><td><code>Alerts</code></td><td>threshold crossings with hysteresis, revoked keys; state in SQLite</td><td><code>TestClock</code></td><td>new</td></tr>
+    <tr><td><code>SnapshotHub</code></td><td>builds <code>Snapshot</code> from Store + core, publishes via <code>SubscriptionRef</code></td><td>direct</td><td>getters on <code>UsageStore</code></td></tr>
+    <tr><td><code>EventHub</code></td><td><code>PubSub&lt;EngineEvent&gt;</code></td><td>direct</td><td>new</td></tr>
+    <tr><td><code>RpcHandlers</code>, <code>Auth</code></td><td><code>TallyRpc.toLayer(…)</code>, bearer and origin checks</td><td>in-process client</td><td>Vitals <code>ws/handlers.ts</code>, <code>Auth.ts</code></td></tr>
+  </tbody>
+</table></div>
+
+<h3>Refresh policy, kept exactly</h3>
+<ul>
+  <li>One loop refreshes every enabled, non-revoked account every 2, 5 or 15 minutes (default 5), concurrently (limit 4). Changing the interval restarts the timer, not an in-flight refresh.</li>
+  <li>Paused while <code>Power</code> says asleep. First refresh on wake.</li>
+  <li><code>refresh({ifOlderThanMs})</code> skips when the last full refresh is newer, unless an enabled account was never read.</li>
+  <li>Revoked (401/403): numbers dropped, polling stops for that account until its key is replaced or re-checked. Offline, server or secret-store errors keep the last good reading as <code>Stale</code>.</li>
+  <li>Subscription and whoami re-read every 6 hours per account, or on re-check.</li>
+  <li>Each account row has a <code>key_version</code>. A fetch started before a key replace or reset carries the old version, and its result is dropped.</li>
+  <li>Log scan runs on every refresh tick and on panel open; it only reads appended bytes.</li>
+</ul>
+<pre><code><span class="cm">// engine/Poller.ts (sketch)</span>
+<span class="kw">export const</span> PollerLive = Layer.effectDiscard(Effect.gen(<span class="kw">function</span>* () {
+  <span class="kw">const</span> settings = <span class="kw">yield</span>* Settings
+  <span class="kw">const</span> power = <span class="kw">yield</span>* Power
+  <span class="kw">const</span> accounts = <span class="kw">yield</span>* Accounts
+
+  <span class="cm">// Interval or power change: drop the old schedule, start a new one. In-flight reads finish.</span>
+  <span class="kw">yield</span>* Stream.zipLatest(settings.refreshMinutes, power.awake).pipe(
+    Stream.switchMap(([minutes, awake]) =&gt; awake
+      ? Stream.repeatEffectWithSchedule(accounts.refreshAll, Schedule.spaced(Duration.minutes(minutes)))
+      : Stream.empty),
+    Stream.runDrain,
+    Effect.forkScoped,
+  )
+}))</code></pre>
+<p class="meta">Code here is a sketch. Effect 4 names may differ slightly; the structure is the point.</p>
+
+<h3 id="logs">8a. Logs and diagnosis</h3>
+<p>No Sentry, no telemetry. Instead every part of Tally writes local logs in one format, so you can point an agent at the folder and it can find the cause on its own.</p>
+<div class="tbl"><table>
+  <thead><tr><th>File (in <code>&lt;data dir&gt;/logs/</code>)</th><th>Written by</th><th>What goes in</th></tr></thead>
+  <tbody>
+    <tr><td><code>engine.log</code></td><td>engine</td><td>Lifecycle (start, attach mode, port, migrations, shutdown reason). Every refresh: account id, route, HTTP status, duration, outcome. Every reading: 5 h, weekly and monthly numbers. Log scans: files read, turns added. Settings changes. Alerts fired. RPC calls that fail: method, error tag, duration. Retries and backoff.</td></tr>
+    <tr><td><code>crash-&lt;time&gt;.log</code></td><td>engine</td><td>Any defect or unexpected exit: full Effect <code>Cause</code> with stack, version, uptime, last 200 log lines. One file per crash, last 20 kept.</td></tr>
+    <tr><td><code>app.log</code></td><td>Mac app</td><td>Spawn and attach, engine stderr, restarts with exit codes, socket connects and drops, v0.5 import steps, widget writes, update checks, notification permission.</td></tr>
+  </tbody>
+</table></div>
+<pre><code>{<span class="st">"t"</span>:<span class="st">"2026-12-03T14:02:11.482Z"</span>,<span class="st">"level"</span>:<span class="st">"warn"</span>,<span class="st">"src"</span>:<span class="st">"poller"</span>,<span class="st">"msg"</span>:<span class="st">"refresh failed"</span>,
+ <span class="st">"account"</span>:<span class="st">"acc_7f3a"</span>,<span class="st">"keyHint"</span>:<span class="st">"…9QzL"</span>,<span class="st">"route"</span>:<span class="st">"/alpha/billing/credits"</span>,<span class="st">"status"</span>:<span class="st">503</span>,
+ <span class="st">"ms"</span>:<span class="st">812</span>,<span class="st">"problem"</span>:<span class="st">"server"</span>,<span class="st">"attempt"</span>:<span class="st">1</span>,<span class="st">"version"</span>:<span class="st">"0.42"</span>,<span class="st">"run"</span>:<span class="st">"r_19c2"</span>}</code></pre>
+<ul>
+  <li><b>Format.</b> One JSON object per line with fixed keys (<code>t</code>, <code>level</code>, <code>src</code>, <code>msg</code>, <code>run</code>, <code>version</code>) plus context. <code>run</code> is a per-start id, so one session's lines are easy to pull out.</li>
+  <li><b>Rotation.</b> 5 MB per file, 5 files each for <code>engine.log</code> and <code>app.log</code>. Info level by default; <code>tally config set logLevel debug</code> adds response bodies with keys stripped.</li>
+  <li><b>Redaction.</b> Keys are <code>Schema.Redacted</code> everywhere, and the logger also masks anything shaped like a key or <code>Bearer …</code>. A test adds an account and scans every log line for the key.</li>
+  <li><b>For agents.</b> <code>tally logs [--follow] [--level warn] [--since 2h] [--src poller] [--json]</code> and <code>tally doctor</code> (prints the <code>engine.doctor</code> report plus log paths). <code>docs/diagnose.md</code> in the repo explains the files, fields and common failures, so a fresh agent can start from "run <code>tally doctor</code>, then read the logs".</li>
+  <li><b>In the app.</b> Settings › Diagnostics shows the doctor report as text, "Reveal logs in Finder" and "Copy diagnostics".</li>
+</ul>
+
+<h2 id="api">9. Command Code API use</h2>
+<div class="tbl"><table>
+  <thead><tr><th>Route</th><th>When</th><th>Decoded into</th><th>Feeds</th></tr></thead>
+  <tbody>
+    <tr><td><code>GET /alpha/billing/credits</code></td><td>every refresh, every probe</td><td><code>Usage</code>: 5 hour and weekly windows, monthly remaining and granted</td><td>meters, menu bar, readings table, forecast, alerts</td></tr>
+    <tr><td><code>GET /alpha/usage/summary</code></td><td>every refresh, twice: period, and <code>?since=</code> local midnight</td><td><code>Spend</code>: cost, tokens, requests</td><td>spend lines, today total, rollups</td></tr>
+    <tr><td><code>GET /alpha/billing/subscriptions</code></td><td>every 6 h, probe, re-check</td><td><code>Subscription | null</code> (null = free)</td><td>plan name, renewal, monthly cap, plan fit</td></tr>
+    <tr><td><code>GET /alpha/whoami</code></td><td>with subscriptions</td><td>Studio handle</td><td>usage page link</td></tr>
+  </tbody>
+</table></div>
+<ul>
+  <li>All with <code>Authorization: Bearer &lt;key&gt;</code> to <code>https://api.commandcode.ai</code>. The key is read from <code>Secrets</code> inside the request effect and never stored in a variable that outlives it.</li>
+  <li>Error mapping, same as today: 401/403 → <code>revoked</code>; network or timeout (10 s) → <code>offline</code>; 5xx → <code>server</code>; decode failure → <code>unreadable</code>; secret read failure → <code>secretStore</code>.</li>
+  <li>Decoders stay lenient (optional fields, numbers that arrive as strings), and the Swift fixture JSONs move to <code>apps/server/test/fixtures</code> with the same tests.</li>
+  <li>No per-model split from the API. Models and projects come from the <code>cmd</code> logs and are machine-wide, as today.</li>
+</ul>
+
+<h2 id="db">10. Database (<code>tally.sqlite</code>)</h2>
+<pre><code><span class="kw">CREATE TABLE</span> accounts (id TEXT PRIMARY KEY, name TEXT NOT NULL, key_hint TEXT NOT NULL, key_version INTEGER NOT NULL,
+  enabled INTEGER NOT NULL, position INTEGER NOT NULL, revoked INTEGER NOT NULL DEFAULT 0,
+  plan_json TEXT, plan_checked_at INTEGER, handle TEXT, created_at INTEGER NOT NULL);
+<span class="kw">CREATE TABLE</span> readings (account_id TEXT NOT NULL, at INTEGER NOT NULL, day TEXT NOT NULL,      <span class="cm">-- kept 2 days</span>
+  five_used REAL, five_cap REAL, five_resets INTEGER, week_used REAL, week_cap REAL, week_resets INTEGER,
+  monthly_remaining REAL, monthly_granted REAL, PRIMARY KEY (account_id, at));
+<span class="kw">CREATE TABLE</span> spend (account_id TEXT NOT NULL, span TEXT NOT NULL, at INTEGER NOT NULL,       <span class="cm">-- span: period | today</span>
+  cost REAL, tokens_in INTEGER, tokens_out INTEGER, requests INTEGER, PRIMARY KEY (account_id, span));
+<span class="kw">CREATE TABLE</span> days (account_id TEXT NOT NULL, day TEXT NOT NULL, cost REAL, requests INTEGER,   <span class="cm">-- kept 400 days</span>
+  peak_five REAL, peak_week REAL, cap_hits INTEGER, PRIMARY KEY (account_id, day));
+<span class="kw">CREATE TABLE</span> log_files (path TEXT PRIMARY KEY, created INTEGER, offset INTEGER NOT NULL);
+<span class="kw">CREATE TABLE</span> turns (at INTEGER NOT NULL, model TEXT NOT NULL, project TEXT NOT NULL, cost REAL,   <span class="cm">-- kept 90 days</span>
+  tokens_in INTEGER, tokens_out INTEGER, cache_read INTEGER);
+<span class="kw">CREATE TABLE</span> alert_state (account_id TEXT NOT NULL, kind TEXT NOT NULL, window_end INTEGER, fired_at INTEGER,
+  PRIMARY KEY (account_id, kind));
+<span class="kw">CREATE TABLE</span> settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);</code></pre>
+<ul>
+  <li>WAL, <code>busy_timeout</code>, numbered migrations that refuse to run a database newer than the build (Vitals' <code>persistence/sqlite.ts</code>).</li>
+  <li><code>day</code> is the local calendar date at the time of the reading, so rollups match what you saw that day even after travel.</li>
+  <li>Retention runs once an hour. The whole file stays a few MB.</li>
+  <li>No keys, ever. A test scans every table after an add and fails if the key string appears.</li>
+</ul>
+
+<h2 id="secrets">11. Secrets and the v0.5 migration</h2>
+<ul>
+  <li><b>Store.</b> <code>Bun.secrets.set({ service: "com.syntaxlabtechnology.tally", name: accountId, value: key })</code>; dev uses <code>…tally.dev</code>. On macOS that's a Keychain item owned by the signed <code>tally</code> binary; on Windows, Credential Manager; on Linux, Secret Service.</li>
+  <li><b>Signing matters.</b> Keychain trust follows the code signature. <code>tally</code> is signed with the Syntax Labs Developer ID on every build (same as the app today), with hardened runtime and Bun's JIT entitlements, so "Always Allow" survives updates. B0 proves this before anything else.</li>
+  <li><b>Migration.</b> v0.5 keys are Keychain items owned by the Swift app; the engine can't read them without a prompt. On first v2 launch: Swift reads each key as it does today → calls <code>accounts.add</code> with the same id, name and order → on success deletes the old item. <code>history.json</code> is imported the same way through a one-shot <code>import.v05</code> call, which is removed a few releases later.</li>
+  <li><b>Never in</b> SQLite, logs, <code>engine.json</code>, snapshots, events, crash reports or CLI output.</li>
+</ul>
+
+<h2 id="mac">12. The Mac app (<code>apps/mac</code>)</h2>
+<div class="tbl"><table>
+  <thead><tr><th>Swift module (TallyKit)</th><th>Holds</th><th>Depends on</th></tr></thead>
+  <tbody>
+    <tr><td><code>TallyWire</code></td><td><code>Codable</code> mirrors of the contract; <code>RpcClient</code> actor over <code>URLSessionWebSocketTask</code>; typed <code>TallyAPI</code> methods; fixture tests</td><td>Foundation</td></tr>
+    <tr><td><code>TallyEngineHost</code></td><td>spawn, ready line, supervise, stop; v0.5 import (reads old Keychain items once)</td><td>Wire</td></tr>
+    <tr><td><code>TallyFeatures</code></td><td><code>@Observable @MainActor</code> models: <code>EngineStore</code> (snapshot + connection state), <code>PanelModel</code>, <code>ModelsModel</code>, <code>HistoryModel</code>, <code>SettingsModel</code>, <code>OnboardingModel</code>, <code>UpdatesModel</code>. Formatting only.</td><td>Wire</td></tr>
+    <tr><td><code>TallyDesign</code></td><td><code>Kit</code>, <code>IconTile</code>, <code>Card</code>, <code>Meter</code>, <code>Ring</code>, <code>Sparkline</code>, bar chart (Swift Charts, no animation)</td><td>SwiftUI</td></tr>
+    <tr><td><code>TallyScreens</code></td><td><code>UsagePanel</code>, <code>AccountUsageCard</code>, <code>ModelsSection</code>, <code>ProjectsSection</code>, <code>HistoryView</code>, <code>SettingsView</code> (split), <code>OnboardingView</code></td><td>Design, Features</td></tr>
+    <tr><td><code>TallyWidgetData</code></td><td><code>WidgetSnapshot</code> (subset), read/write in the app group, App Intent entities</td><td>Foundation</td></tr>
+    <tr><td><code>App/</code> (target)</td><td><code>AppDelegate</code> (the only place live objects are built), <code>StatusItemController</code>, popover, windows, Carbon hotkey, <code>UNUserNotificationCenter</code>, GitHub <code>Updater</code>, <code>LoginItem</code>, <code>tally://open</code></td><td>all</td></tr>
+  </tbody>
+</table></div>
+<pre><code><span class="cm">// TallyWire/RpcClient.swift (sketch)</span>
+<span class="kw">public actor</span> <span class="ty">RpcClient</span> {
+    <span class="kw">public func</span> call&lt;P: Encodable &amp; Sendable, R: Decodable &amp; Sendable&gt;(<span class="kw">_</span> tag: String, <span class="kw">_</span> payload: P) <span class="kw">async throws</span>(RpcError) -&gt; R
+    <span class="kw">public func</span> stream&lt;P: Encodable &amp; Sendable, R: Decodable &amp; Sendable&gt;(<span class="kw">_</span> tag: String, <span class="kw">_</span> payload: P) -&gt; AsyncThrowingStream&lt;R, Error&gt;
+    <span class="cm">// Routes Chunk / Exit by requestId, sends Ack per chunk, Interrupt on cancel,
+    // pings every 30 s, reconnects with backoff and re-sends live stream requests.</span>
+}
+
+<span class="kw">public struct</span> <span class="ty">TallyAPI</span>: Sendable {
+    <span class="kw">let</span> rpc: RpcClient
+    <span class="kw">public func</span> snapshots() <span class="kw">async</span> -&gt; AsyncThrowingStream&lt;Snapshot, Error&gt; { <span class="kw">await</span> rpc.stream(<span class="st">"snapshot.watch"</span>, Empty()) }
+    <span class="kw">public func</span> add(name: String, key: String) <span class="kw">async throws</span>(RpcError) -&gt; AccountID { <span class="kw">try await</span> rpc.call(<span class="st">"accounts.add"</span>, AddAccount(name: name, key: key)) }
+    <span class="kw">public func</span> refresh(ifOlderThan ms: Int? = <span class="kw">nil</span>) <span class="kw">async throws</span>(RpcError) { … }
+}</code></pre>
+<ul>
+  <li><b>Status item.</b> Unchanged rule: template <code>NSImage</code> plus text, updated only when <code>snapshot.menuBar</code> changes. Label styles (feature 4) are computed by the engine per <code>settings.labelStyle</code>; Swift draws.</li>
+  <li><b>Connection states</b> shown as text only: "Starting…", "Reconnecting…", "Engine stopped. Restart". The last snapshot stays on screen.</li>
+  <li><b>Hotkey</b> presets: <code>⌥⌘T</code>, <code>⌃⌥T</code>, <code>⇧⌘T</code>, off. Stored in engine settings so a future Electron app reads the same choice; registered with Carbon <code>RegisterEventHotKey</code> in the app.</li>
+  <li><b>Updater</b> stays in Swift: it swaps the whole bundle, engine included, so app and engine never drift.</li>
+  <li><b>Dev loop.</b> <code>pnpm dev:mac</code> runs <code>bun --watch apps/cli/src/bin.ts serve --channel dev</code> and launches Tally Dev with <code>TALLY_ENGINE=attach</code>, which reads the dev <code>engine.json</code> instead of spawning. Server changes reload without rebuilding Swift.</li>
+</ul>
+
+<h2 id="widgets">13. Widgets</h2>
+<ul>
+  <li><b>Data path.</b> The widget extension is sandboxed and never talks to the engine. On each snapshot, the app writes <code>widget.json</code> to the app group container (<code>MGH5K382YN.com.syntaxlabtechnology.tally</code>, dev <code>….tally.dev</code>) and calls <code>WidgetCenter.shared.reloadAllTimelines()</code> only when the widget subset changed.</li>
+  <li><b>widget.json</b> holds: per account name, three <code>WindowView</code>s, spark, today and period spend; 30 days of rollups per account (fetched with <code>history.days</code> once an hour); top 3 models and projects; <code>takenAt</code>.</li>
+  <li><b>Configuration.</b> <code>AppIntentConfiguration</code> with an <code>AccountEntity</code> (from widget.json), metric (5 hour, weekly, monthly) and view.</li>
+</ul>
+<div class="tbl"><table>
+  <thead><tr><th>Size</th><th>Views to choose from</th></tr></thead>
+  <tbody>
+    <tr><td>Small</td><td>Ring + % for one account and metric · Resets at / runs out at · Today's spend</td></tr>
+    <tr><td>Medium</td><td>Every account's three meters · One account with 24 h sparkline and forecast · Spend today and period with top model</td></tr>
+    <tr><td>Large</td><td>7 or 30 day bar chart (cost or peak %) · All accounts plus chart · Models and projects list</td></tr>
+  </tbody>
+</table></div>
+<p>Stale handling: older than 30 minutes shows "Open Tally" as text. No animation. Mocks of all three sizes come before code.</p>
+
+<h2 id="cli">14. CLI (<code>apps/cli</code>)</h2>
+<p>One compiled Bun binary named <code>tally</code>, at <code>Tally.app/Contents/Helpers/tally</code>. <code>tally serve</code> is the engine (like <code>npx t3</code>); every other command is a client. One binary keeps the app to one ~60 to 100 MB helper instead of two.</p>
+<pre><code>tally status                 <span class="cm"># one line per account: name, 5h %, weekly %, runs out at</span>
+tally status --json          <span class="cm"># the Snapshot, for scripts, prompts and agents</span>
+tally watch [--events]       <span class="cm"># reprint on change; with --events, print alerts too</span>
+tally accounts               <span class="cm"># list (key hints only)</span>
+tally accounts add [--cmd]   <span class="cm"># key from stdin, or import the cmd login</span>
+tally accounts rm &lt;name&gt;
+tally refresh [&lt;name&gt;]
+tally history [&lt;name&gt;] --days 30
+tally export --days 30 [--turns] &gt; usage.csv
+tally config get|set &lt;key&gt; [value]
+tally open                   <span class="cm"># open -g tally://open</span>
+tally logs [--follow] [--level warn] [--since 2h] [--src poller] [--json]
+tally doctor                 <span class="cm"># versions, paths, engine state, last errors per account</span>
+tally serve [--background] [--channel dev]   <span class="cm"># run the engine without the app</span>
+tally stop                   <span class="cm"># stop a running engine</span></code></pre>
+<p>Every client command starts a background engine first if none is running, so the CLI works with the app closed. <code>--no-start</code> turns that off for scripts that should fail fast instead.</p>
+<p>Settings gets "Install command line tool", which links <code>~/.local/bin/tally</code> to the helper (no admin prompt). Output is plain text, no color unless a TTY, no spinners.</p>
+
+<h2 id="features">15. Every feature, mapped</h2>
+<div class="tbl"><table>
+  <thead><tr><th>Feature</th><th>Engine</th><th>Contract</th><th>Mac</th><th>CLI</th></tr></thead>
+  <tbody>
+    <tr><td colspan="5"><b>v0.5 today</b></td></tr>
+    <tr><td>Multiple accounts, paste key or cmd login</td><td>Accounts, Secrets, CmdLogin</td><td><code>accounts.*</code></td><td>Onboarding, Settings</td><td><code>accounts</code></td></tr>
+    <tr><td>Rename, enable, reorder, replace, remove</td><td>Accounts</td><td><code>accounts.update/reorder/remove</code></td><td>Settings</td><td><code>accounts</code></td></tr>
+    <tr><td>5 hour, weekly, monthly meters</td><td>Poller, SnapshotHub</td><td><code>WindowView</code></td><td>AccountUsageCard</td><td><code>status</code></td></tr>
+    <tr><td>24 h sparkline and pace</td><td>readings + core</td><td><code>spark</code>, <code>forecast</code></td><td>Sparkline</td><td><code>status</code></td></tr>
+    <tr><td>Spend for period and today</td><td>summary route</td><td><code>spend</code>, <code>today</code></td><td>Panel</td><td><code>status</code></td></tr>
+    <tr><td>Roomiest account</td><td>core</td><td><code>roomiest</code></td><td>Panel</td><td><code>status</code></td></tr>
+    <tr><td>Spend per model</td><td>LogScanner</td><td><code>models</code></td><td>ModelsSection</td><td><code>status --json</code></td></tr>
+    <tr><td>Refresh interval, wake, stale-on-open, revoked handling</td><td>Poller, Power</td><td><code>refresh</code>, <code>power.set</code>, <code>settings</code></td><td>Settings, AppDelegate</td><td><code>refresh</code></td></tr>
+    <tr><td>Menu bar ring + %, right-click switch</td><td>core</td><td><code>menuBar</code>, <code>accounts.update(focus)</code></td><td>StatusItemController</td><td>n/a</td></tr>
+    <tr><td>Studio link</td><td>whoami</td><td><code>studioUrl</code></td><td>Panel</td><td>n/a</td></tr>
+    <tr><td>Updates, launch at login, dev channel</td><td>n/a</td><td>n/a</td><td>Updater, LoginItem, build</td><td>n/a</td></tr>
+    <tr><td colspan="5"><b>New</b></td></tr>
+    <tr><td>1 Spend per project</td><td>LogScanner (project = folder)</td><td><code>projects</code></td><td>ProjectsSection</td><td><code>status --json</code></td></tr>
+    <tr><td>2 Runs out at / resets at</td><td>core <code>forecast</code></td><td><code>Forecast</code></td><td>Panel, widgets</td><td><code>status</code></td></tr>
+    <tr><td>3 Cache hit rate, $/request</td><td>LogScanner, summary</td><td><code>ModelView</code></td><td>ModelsSection</td><td><code>status --json</code></td></tr>
+    <tr><td>4 Label styles</td><td>core <code>menuBar</code></td><td><code>settings.labelStyle</code></td><td>Settings, status item</td><td><code>config</code></td></tr>
+    <tr><td>5 Global hotkey (presets)</td><td>stores preset</td><td><code>settings.hotkey</code></td><td>Carbon hotkey</td><td>n/a</td></tr>
+    <tr><td>6 90 day history + chart</td><td>Rollups, <code>days</code></td><td><code>history.days</code></td><td>HistoryView</td><td><code>history</code></td></tr>
+    <tr><td>7 Plan fit hint</td><td>core <code>planFit</code></td><td><code>PlanFit</code> in snapshot</td><td>HistoryView</td><td><code>history</code></td></tr>
+    <tr><td>8 Export / copy summary</td><td>core CSV</td><td><code>export.csv</code></td><td>Export, pasteboard</td><td><code>export</code></td></tr>
+    <tr><td>9 Widgets S/M/L</td><td>n/a</td><td><code>history.days</code></td><td>widget.json, appex</td><td>n/a</td></tr>
+    <tr><td>10 Threshold and revoked alerts</td><td>Alerts, EventHub</td><td><code>events.watch</code>, <code>settings.alerts</code></td><td>notifications</td><td><code>watch --events</code></td></tr>
+    <tr><td>11 Copy key for cmd</td><td>Secrets</td><td><code>accounts.revealKey</code></td><td>button, pasteboard</td><td>no</td></tr>
+    <tr><td>12 CLI and URL scheme</td><td>same binary</td><td>all</td><td><code>tally://open</code></td><td>all</td></tr>
+    <tr><td>Standalone engine</td><td>lifecycle, lock</td><td><code>engine.shutdown</code></td><td>attach instead of spawn</td><td><code>serve</code>, <code>stop</code>, auto-start</td></tr>
+    <tr><td>Logs and diagnosis</td><td>Logs, <code>engine.doctor</code></td><td><code>engine.doctor</code></td><td>Settings › Diagnostics, <code>app.log</code></td><td><code>logs</code>, <code>doctor</code></td></tr>
+  </tbody>
+</table></div>
+
+<h2 id="tests">16. Testing</h2>
+<ul>
+  <li><b>Server:</b> <code>bun test</code> with test layers only: <code>FakeCommandCode</code> (fixtures), <code>MemorySecrets</code>, <code>:memory:</code> SQLite, temp dirs for logs. Refresh policy, backoff, wake, 6 h plan TTL and alert hysteresis run against Effect's <code>TestClock</code>, so they're instant and exact. Never the real Keychain or network.</li>
+  <li><b>RPC end to end:</b> spin up the server layer on a random port in-process, drive it with <code>client-runtime</code>, record the frames into <code>packages/contracts/fixtures/rpc/</code>.</li>
+  <li><b>Swift:</b> <code>swift test</code> decodes every fixture, tests <code>RpcClient</code> framing against a local fake socket, and tests feature-model formatting with hand-built snapshots.</li>
+  <li><b>Core:</b> table tests for forecast, plan fit, rollups, CSV, label summary.</li>
+  <li><b>Budgets:</b> snapshot under 64 KB with 10 accounts; no key string in DB, logs, snapshot or fixtures.</li>
+  <li><b>Lifecycle:</b> attach to a running engine, replace an older one, auto-start from the CLI, <code>stop</code>, and "app quits but leaves an attached engine running".</li>
+  <li><b>Logs:</b> a failed refresh, a crash and a restart each produce the expected lines; rotation keeps the size cap.</li>
+  <li><b>OS matrix:</b> server and core tests on macOS, Ubuntu and Windows runners from B1, so Windows path bugs show up years before Electron does.</li>
+</ul>
+
+<h2 id="release">17. Build and release</h2>
+<ul>
+  <li><code>apps/cli</code> builds with <code>bun build --compile --minify --bytecode --target=bun-darwin-arm64</code> to <code>dist/tally</code>. Later targets: <code>bun-windows-x64</code>, <code>bun-linux-x64</code>.</li>
+  <li>XcodeGen builds Tally.app and TallyWidget.appex; a build phase copies <code>tally</code> to <code>Contents/Helpers/</code>. Signing goes inside out: <code>tally</code> (hardened runtime + Bun's JIT entitlements), the widget, then the app. Notarize and staple the DMG as today.</li>
+  <li>Channels and versioning unchanged: stable <code>com.syntaxlabtechnology.tally</code>, dev <code>….tally.dev</code>, version <code>0.&lt;commit count&gt;</code>, release per merge to <code>main</code>.</li>
+  <li>CI jobs: <code>typecheck</code>, <code>bun test</code> (macOS, Ubuntu, Windows), <code>swift test</code>, fixture drift check, DMG build; release job signs and notarizes with the Envpilot material as today.</li>
+  <li>Size budget: app under 120 MB on disk, engine idle under 50 MB RSS. Measured in B0 and tracked in CI.</li>
+</ul>
+
+<h2 id="later">18. Windows and Linux later</h2>
+<p>What gets added, following T3 Code's <code>apps/desktop</code>:</p>
+<ul>
+  <li><code>apps/desktop</code>: Electron main process spawns <code>tally serve</code> (the Windows or Linux build of the same binary), reads the ready line, owns tray, window, power events (<code>powerMonitor</code> → <code>power.set</code>), notifications, autostart, updater.</li>
+  <li><code>apps/web</code>: React + Vite UI over <code>client-runtime</code>; panel, history, settings. Same contract, same snapshot, zero math.</li>
+  <li>Windows signing (T3 Code uses Azure Trusted Signing) and Linux AppImage/deb.</li>
+</ul>
+<p>What does not change: <code>apps/server</code>, <code>packages/contracts</code>, <code>packages/core</code>, <code>packages/client-runtime</code>, the CLI. That holds as long as the section 2 rules hold, which the OS test matrix checks on every PR.</p>
+
+<h2 id="phases">19. Phases</h2>
+<div class="phase"><div class="phase-n">B0</div><div>
+  <h3>Spike: the risky parts, throwaway branch</h3>
+  <ul>
+    <li><code>tally serve</code> stub in Tally.app, signed and notarized. <code>Bun.secrets</code> set then get with no prompt, then still no prompt after installing a newer build.</li>
+    <li>Swift <code>RpcClient</code> calls one request and one stream on an Effect 4 <code>RpcServer</code>, including Ack and Interrupt.</li>
+    <li>Stub widget reads a file from the team-prefixed app group.</li>
+    <li>Write down binary size and idle RSS.</li>
+  </ul>
+  <p class="done"><b>Done when</b> all four work on macOS 15 and 26. Any failure changes the plan before code moves.</p>
+</div></div>
+<div class="phase"><div class="phase-n">B1</div><div>
+  <h3>Monorepo scaffold, no behavior change</h3>
+  <p>pnpm + turbo, version catalog. Swift app moves to <code>apps/mac</code> with XcodeGen. Empty <code>apps/server</code>, <code>apps/cli</code>, <code>packages/*</code> with typecheck and tests wired. <code>apps/marketing/README.md</code>. CI matrix. The released app is still v0.5 behavior.</p>
+</div></div>
+<div class="phase"><div class="phase-n">B2</div><div>
+  <h3>Engine parity</h3>
+  <p>Contracts, Logs, Store, Secrets, CommandCode (with the ported fixtures), CmdLogin, LogScanner, Accounts, Settings, Power, Poller, SnapshotHub, RpcServer, <code>engine.json</code>, lifecycle including standalone mode, <code>engine.doctor</code>. Tested headless with <code>tally serve</code>. Not wired into the app yet. <code>docs/diagnose.md</code> lands here.</p>
+  <p class="done"><b>Done when</b> the server tests cover every v0.5 policy rule listed in section 8.</p>
+</div></div>
+<div class="phase"><div class="phase-n">B3</div><div>
+  <h3>Mac app on the engine</h3>
+  <p>TallyWire, EngineHost (spawn or attach), <code>app.log</code>, Settings › Diagnostics, EngineStore and feature models replace <code>UsageStore</code>, <code>AccountStore</code>, <code>ModelUsageStore</code> and the Swift services. v0.5 key and history import. TallyDesign and TallyScreens split out.</p>
+  <p class="done"><b>Done when</b> an existing v0.5 install updates, keeps every account without re-entering keys, and looks and behaves the same. Swift no longer contains <code>CommandCodeAPI</code> or <code>Keychain</code> code beyond the import.</p>
+</div></div>
+<div class="phase"><div class="phase-n">B4</div><div>
+  <h3>CLI</h3>
+  <p>The commands in section 14, including <code>logs</code>, <code>doctor</code>, <code>serve --background</code>, <code>stop</code> and auto-start, and "Install command line tool".</p>
+</div></div>
+<div class="phase"><div class="phase-n">B5</div><div>
+  <h3>Features 1 to 5</h3>
+  <p>Project spend, forecast, cache and $/request, label styles, hotkey. Mocks first for the panel and label picker.</p>
+</div></div>
+<div class="phase"><div class="phase-n">B6</div><div>
+  <h3>Features 6 to 8</h3>
+  <p>Rollups and backfill from turns, history view with chart, plan fit, export and copy summary. Mocks first.</p>
+</div></div>
+<div class="phase"><div class="phase-n">B7</div><div>
+  <h3>Widgets</h3>
+  <p>Small, medium, large with App Intents. Mocks of every size first.</p>
+</div></div>
+<div class="phase"><div class="phase-n">B8</div><div>
+  <h3>Alerts and copy key</h3>
+  <p>Engine alert rules with hysteresis tests, Mac notifications with permission asked on first toggle, "Copy key for cmd".</p>
+</div></div>
+<div class="phase"><div class="phase-n">L</div><div>
+  <h3>Later</h3>
+  <p>Marketing site and announcement in <code>apps/marketing</code>. Electron + web for Windows and Linux. Remote access.</p>
+</div></div>
+
+<h2 id="rules">20. CLAUDE.md changes (in B1 and B3)</h2>
+<div class="tbl"><table>
+  <thead><tr><th>Today</th><th>After</th></tr></thead>
+  <tbody>
+    <tr><td>Models pure, Services talk outside, State owns policy, UI reads state</td><td>The engine owns policy and all outside access. Swift feature models own presentation only. Views read models and call their methods.</td></tr>
+    <tr><td>Live services only in <code>AppDelegate</code></td><td>Server layers composed only in <code>serve()</code>. Swift live objects only in <code>AppDelegate</code>.</td></tr>
+    <tr><td>Keys only in the Keychain via <code>Keychain</code></td><td>Keys only in the OS secret store, touched only by the engine's <code>Secrets</code> service. Swift reads old items only for the v0.5 import.</td></tr>
+    <tr><td>Tests use <code>FakeAPI</code> and <code>MemoryKeys</code></td><td>Server tests use test layers and <code>TestClock</code>; Swift tests use fixtures and fake sockets. Never the real Keychain or network.</td></tr>
+    <tr><td>No notifications in v1</td><td>Two opt-in alerts, decided by the engine, delivered by the shell.</td></tr>
+    <tr><td><code>swift build &amp;&amp; swift test</code></td><td><code>pnpm test</code> (bun + swift), <code>pnpm dev:mac</code>, <code>pnpm build:mac</code></td></tr>
+    <tr><td>(none)</td><td>Every failure path logs to the local log files with enough context to diagnose it; no telemetry. Keep <code>docs/diagnose.md</code> in sync with log fields.</td></tr>
+    <tr><td>Never write <code>auth.json</code>; static status item; no spinners; native look</td><td>Unchanged</td></tr>
+  </tbody>
+</table></div>
+
+<h2 id="questions">21. Decisions (final, 2026-11-29)</h2>
+<div class="callout ok">
+<ul>
+  <li><b><code>accounts.revealKey</code>:</b> kept. It's the only way a key leaves the engine, used by "Copy key for cmd", and logged without the key.</li>
+  <li><b>Standalone engine:</b> yes. <code>tally serve</code> runs with the app closed, the CLI auto-starts it, and the app attaches to a running engine instead of starting a second one.</li>
+  <li><b>Crash reporting:</b> no Sentry, no telemetry. Local log files, crash files, <code>tally logs</code>, <code>tally doctor</code> and <code>docs/diagnose.md</code> instead (section 8a).</li>
+  <li><b>Effect version:</b> pinned to <code>effect 4.0.5</code> and <code>@effect/platform-bun 4.0.5</code>, the same as Vitals.</li>
+</ul>
+</div>
+<p>Nothing is open. Next step is B0.</p>
+
+<footer>Last updated 2026-11-29 · Wire frames from <code>effect@4.0.5</code> <code>rpc/RpcMessage.ts</code>; server patterns from Vitals <code>apps/gateway</code> (<code>app.ts</code>, <code>ws/route.ts</code>, <code>persistence/sqlite.ts</code>) and T3 Code <code>apps/server</code>, <code>apps/desktop</code> · Written by Claude Opus 5.5 in Claude Code (T3 Code)</footer>
+</main>
+</div>
+</body>
+</html>

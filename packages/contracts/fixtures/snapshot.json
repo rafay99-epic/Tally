@@ -1,0 +1,130 @@
+{
+  "protocol": 1,
+  "version": "test",
+  "takenAt": 1800000000000,
+  "lastRefresh": 1800000000000,
+  "refreshing": false,
+  "accounts": [
+    {
+      "id": "AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE",
+      "label": "Work",
+      "enabled": true,
+      "keyHint": "user_…3333",
+      "state": {
+        "_tag": "Ready"
+      },
+      "fiveHour": {
+        "used": 2,
+        "cap": 4,
+        "percent": 50,
+        "fraction": 0.5,
+        "resetsAt": null
+      },
+      "weekly": {
+        "used": 30,
+        "cap": 60,
+        "percent": 50,
+        "fraction": 0.5,
+        "resetsAt": null
+      },
+      "monthly": {
+        "used": 12,
+        "cap": 20,
+        "percent": 60,
+        "fraction": 0.6,
+        "resetsAt": 1900000000000
+      },
+      "monthlyRemaining": 8,
+      "fetchedAt": 1800000000000,
+      "plan": {
+        "id": "individual-goat",
+        "name": "GOAT",
+        "monthlyCredits": 70,
+        "renewsAt": 1900000000000,
+        "free": false
+      },
+      "spend": {
+        "period": {
+          "cost": 12,
+          "tokensIn": 100,
+          "tokensOut": 50,
+          "requests": 3
+        },
+        "today": {
+          "cost": 1.5,
+          "tokensIn": 100,
+          "tokensOut": 50,
+          "requests": 3
+        }
+      },
+      "spark": [
+        0.25,
+        0.5
+      ],
+      "pace": null,
+      "studioUrl": "https://commandcode.ai/syntax/settings/usage",
+      "checking": false
+    },
+    {
+      "id": "FFFFFFFF-BBBB-CCCC-DDDD-EEEEEEEEEEEE",
+      "label": "Spare",
+      "enabled": false,
+      "keyHint": "user_…4444",
+      "state": {
+        "_tag": "Disabled"
+      },
+      "fiveHour": null,
+      "weekly": null,
+      "monthly": null,
+      "monthlyRemaining": null,
+      "fetchedAt": null,
+      "plan": null,
+      "spend": {
+        "period": null,
+        "today": null
+      },
+      "spark": [],
+      "pace": null,
+      "studioUrl": null,
+      "checking": false
+    }
+  ],
+  "focused": "AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE",
+  "roomiest": null,
+  "menuBar": {
+    "_tag": "Window",
+    "account": "AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE",
+    "window": {
+      "used": 2,
+      "cap": 4,
+      "percent": 50,
+      "fraction": 0.5,
+      "resetsAt": null
+    }
+  },
+  "today": {
+    "cost": 1.5,
+    "counted": 1,
+    "of": 1
+  },
+  "models": {
+    "today": [],
+    "week": [],
+    "month": []
+  },
+  "projects": {
+    "today": [],
+    "week": [],
+    "month": []
+  },
+  "lastTurn": null,
+  "defaultModel": null,
+  "settings": {
+    "refreshMinutes": 5,
+    "logLevel": "info"
+  },
+  "cmdLogin": {
+    "available": false,
+    "keyHint": null
+  }
+}
