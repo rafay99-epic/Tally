@@ -88,6 +88,10 @@ The file holds labels and numbers only, never keys or key hints.
 - **A widget never appears in the gallery**: `pluginkit -m -p com.apple.widgetkit-extension -v`
   should list `com.syntaxlabtechnology.tally.widgets` (or `.dev.widgets`). If not, check the
   signature with `codesign -dv --entitlements - "<app>/Contents/PlugIns/TallyWidgets.appex"`.
+  Listed but still missing means the extension crashes when the gallery asks for its widgets:
+  look for `~/Library/Logs/DiagnosticReports/TallyWidgets-*.ips`. A trap in
+  `_EXRunningExtension._shared` means the binary wasn't linked with `-e _NSExtensionMain`
+  (`nm -u <appex>/Contents/MacOS/TallyWidgets | grep NSExtensionMain` prints nothing).
 - **The edit sheet has no Account or Metric**: the appex is missing
   `Contents/Resources/Metadata.appintents`, which `build.sh` extracts.
 

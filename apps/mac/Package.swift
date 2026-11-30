@@ -27,8 +27,10 @@ let package = Package(
         .executableTarget(
             name: "TallyWidgets",
             dependencies: ["TallyWidgetModel"],
-            // An app extension links only extension-safe API.
-            linkerSettings: [.unsafeFlags(["-Xlinker", "-application_extension"])]
+            // An app extension links only extension-safe API, and starts in NSExtensionMain as
+            // Xcode links it. With Swift's own main as the entry point, ExtensionFoundation traps
+            // while bootstrapping (brk in _EXRunningExtension._shared) and the gallery lists nothing.
+            linkerSettings: [.unsafeFlags(["-Xlinker", "-application_extension", "-Xlinker", "-e", "-Xlinker", "_NSExtensionMain"])]
         ),
         .testTarget(name: "TallyServicesTests", dependencies: ["TallyServices"]),
         .testTarget(name: "TallyStateTests", dependencies: ["TallyState", "TallyWire", "TallyWidgetModel"]),
