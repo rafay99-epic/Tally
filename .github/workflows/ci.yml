@@ -102,6 +102,13 @@ jobs:
         run: |
           ./apps/mac/build.sh
           ./apps/mac/make-dmg.sh
+      # The widget extension must ship inside the app, signed, with its App Intents metadata.
+      - name: Widget extension is bundled
+        run: |
+          APPEX=apps/mac/build/Tally.app/Contents/PlugIns/TallyWidgets.appex
+          test -f "$APPEX/Contents/Resources/Metadata.appintents/extract.actionsdata"
+          codesign --verify --strict "$APPEX"
+          codesign --verify --strict apps/mac/build/Tally.app
       - uses: actions/upload-artifact@v7
         with:
           name: Tally-dmg

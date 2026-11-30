@@ -1,6 +1,7 @@
 import { closeSync, openSync, readdirSync, readFileSync, readSync, statSync } from "node:fs";
 import { join } from "node:path";
 
+import type { CmdLogsState } from "@tally/contracts";
 import type { Turn } from "@tally/core";
 
 import type { Store } from "../persistence/Store.ts";
@@ -35,9 +36,28 @@ export class CmdHome {
     }
   }
 
+  /** The session logs folder. */
+  get projects(): string {
+    return join(this.root, "projects");
+  }
+
+  /**
+   * Whether the session logs folder can be listed. `EACCES` is the folder's own permissions;
+   * `EPERM` is the OS refusing (macOS privacy settings), which a chmod can't fix.
+   */
+  logsState(): CmdLogsState {
+    try {
+      readdirSync(this.projects);
+      return "ok";
+    } catch (error) {
+      const code = (error as { code?: unknown }).code;
+      return code === "ENOENT" || code === "ENOTDIR" ? "missing" : code === "EPERM" ? "blocked" : code === "EACCES" ? "denied" : "missing";
+    }
+  }
+
   /** Every session log, as `[project folder, file path]`. */
   logFiles(): Array<readonly [string, string]> {
-    const projects = join(this.root, "projects");
+    const projects = this.projects;
     const out: Array<readonly [string, string]> = [];
     let folders: Array<string>;
     try {

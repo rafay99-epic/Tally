@@ -9,6 +9,10 @@ import PackageDescription
 //   TallyState    @Observable stores fed by the engine snapshot; forward actions as engine calls.
 //   TallyUI       SwiftUI views. Reads state, never touches services or AppKit.
 //   Tally         the app: entry point, status item, popover, windows. Builds the live objects.
+//
+// Widgets: TallyWidgetModel is widget.json (written by TallyState's WidgetWriter, read by the
+// extension). TallyWidgets is the WidgetKit extension; build.sh packages its executable as
+// Tally.app/Contents/PlugIns/TallyWidgets.appex.
 let package = Package(
     name: "Tally",
     platforms: [.macOS(.v15)],
@@ -16,11 +20,20 @@ let package = Package(
         .target(name: "TallyModels"),
         .target(name: "TallyWire"),
         .target(name: "TallyServices", dependencies: ["TallyModels"]),
-        .target(name: "TallyState", dependencies: ["TallyModels", "TallyServices", "TallyWire"]),
+        .target(name: "TallyWidgetModel"),
+        .target(name: "TallyState", dependencies: ["TallyModels", "TallyServices", "TallyWire", "TallyWidgetModel"]),
         .target(name: "TallyUI", dependencies: ["TallyModels", "TallyState"]),
         .executableTarget(name: "Tally", dependencies: ["TallyModels", "TallyServices", "TallyState", "TallyUI", "TallyWire"]),
+        .executableTarget(
+            name: "TallyWidgets",
+            dependencies: ["TallyWidgetModel"],
+            // An app extension links only extension-safe API, and starts in NSExtensionMain as
+            // Xcode links it. With Swift's own main as the entry point, ExtensionFoundation traps
+            // while bootstrapping (brk in _EXRunningExtension._shared) and the gallery lists nothing.
+            linkerSettings: [.unsafeFlags(["-Xlinker", "-application_extension", "-Xlinker", "-e", "-Xlinker", "_NSExtensionMain"])]
+        ),
         .testTarget(name: "TallyServicesTests", dependencies: ["TallyServices"]),
-        .testTarget(name: "TallyStateTests", dependencies: ["TallyState", "TallyWire"]),
+        .testTarget(name: "TallyStateTests", dependencies: ["TallyState", "TallyWire", "TallyWidgetModel"]),
         .testTarget(name: "TallyWireTests", dependencies: ["TallyWire"]),
     ]
 )

@@ -1,34 +1,60 @@
 import SwiftUI
-import TallyModels
 
-/// One limit inside an account card: caption and value on top, a native progress bar below,
-/// tinted green, orange or red by how much is used. Without a window it shows only the value.
+/// One limit in an expanded account card: caption, value with its forecast glyph (hourglass when
+/// it will cap, bolt at the cap), a thin bar of what's used, and a caption under it. Without a
+/// fraction the bar's track stays empty, so the three columns keep one height.
 struct Meter: View {
     let label: String
-    let window: UsageWindow?
     let value: String
-    var detail: String = ""
+    let fraction: Double?
+    let tint: Color
+    var glyph: String?
+    var caption: String = ""
+    var help: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(label)
-                    .font(.caption2.weight(.medium))
-                    .foregroundStyle(.secondary)
-                Spacer()
+            Text(label)
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+            HStack(alignment: .firstTextBaseline, spacing: 3) {
                 Text(value)
-                    .readout(.system(.caption, design: .rounded, weight: .semibold))
-                    .foregroundStyle(window.map { Style.tint(for: $0.fraction) } ?? .primary)
+                    .readout(.system(size: 15, weight: .semibold, design: .rounded))
+                if let glyph {
+                    Image(systemName: glyph).font(.system(size: 9, weight: .bold))
+                }
             }
-            ProgressView(value: window?.fraction ?? 0)
-                .progressViewStyle(.linear)
-                .tint(window.map { Style.tint(for: $0.fraction) } ?? .secondary)
-                .controlSize(.small)
-            Text(detail.isEmpty ? " " : detail)
-                .font(.caption2)
-                .foregroundStyle(.tertiary)
+            .foregroundStyle(tint)
+            Bar(fraction: fraction ?? 0, tint: tint)
+            Text(caption.isEmpty ? " " : caption)
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
                 .monospacedDigit()
+                .lineLimit(1)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
+        .help(help ?? "")
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// A 3 pt capsule bar on a faint track, filled from the left.
+struct Bar: View {
+    let fraction: Double
+    let tint: Color
+    var height: CGFloat = 3
+
+    var body: some View {
+        GeometryReader { proxy in
+            Capsule().fill(.quaternary)
+                .overlay(alignment: .leading) {
+                    if fraction > 0 {
+                        Capsule().fill(tint).frame(width: max(proxy.size.width * min(fraction, 1), height))
+                    }
+                }
+        }
+        .frame(height: height)
+        .accessibilityHidden(true)
     }
 }

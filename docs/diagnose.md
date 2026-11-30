@@ -48,17 +48,23 @@ Each line is one JSON object:
 | `src` | Messages | Meaning |
 | --- | --- | --- |
 | `engine` | `started`, `stopping`, `stopped`, `already running`, `database too new`, `crash`, `shutdown requested over rpc` | Lifecycle. `stopping` says why: `SIGTERM`, `stdin closed` (the app quit), `parent exited`, `rpc` (`tally stop`). |
-| `poller` | `reading`, `refresh failed`, `<what> failed`, `stale read dropped` | One line per account per refresh. `reading` has the 5 hour, weekly and monthly numbers. `refresh failed` has the `problem` (see below). |
+| `poller` | `reading`, `refresh failed`, `re-check of a revoked key failed`, `<what> failed`, `stale read dropped` | One line per account per refresh. `reading` has the 5 hour, weekly and monthly numbers. `refresh failed` has the `problem` (see below). A revoked key whose re-check fails for another reason (offline) stays revoked. |
 | `api` | `request`, `request failed` | Each Command Code call: route, HTTP status, milliseconds. Debug only, except for failures. |
 | `accounts` | `account added`, `account removed`, `key replaced`, `renamed`, `enabled`, `disabled`, `key revealed`, `key check failed`, `v0.5 import` | Account changes. `key revealed` means "Copy key for cmd" was used. |
 | `secrets` | `key save failed` | The Keychain refused a write. |
-| `logs` | `cmd logs scanned`, `cmd log scan failed` | Reading `~/.commandcode/projects/*/*.jsonl`. |
-| `settings` | `settings changed` | Has `before` and `after`. |
+| `logs` | `cmd logs scanned`, `cmd log scan failed` | Reading `~/.commandcode/projects/*/*.jsonl`. The snapshot's `cmdLogs.state` says `missing`, `denied` (folder permissions) or `blocked` (macOS privacy settings) when the folder can't be listed; the panel offers a fix. |
+| `settings` | `settings changed`, `saved setting ignored` | `settings changed` has `before` and `after`. `saved setting ignored` names a saved value this build no longer accepts (an old label style); that key falls back to its default. |
 | `power` | `sleep`, `wake` | From the app. No polling while asleep. |
+| `alerts` | `willCap alert`, `threshold alert`, `revoked alert` | An alert the settings turned on fired (once per 5 hour window). In app.log: `notification permission`, `notification posted`, `notification failed`. |
+| `export` | `export` | A CSV or summary was produced, with `format` and `days`. |
+| `cli` | `command installed`, `command install failed` | Settings' Install linked `tally` into a folder (`path`), or couldn't (`dir`, `error`, such as "/usr/local/bin is not writable"). The same messages appear in app.log. |
 | `rpc` | `connection rejected`, `call failed`, `call crashed` | `rejected` gives a `reason`: `host`, `origin` or `token`. `crashed` is an engine bug, with a stack. |
 | `host` (app.log) | `engine spawned`, `engine ready`, `attached`, `engine exited`, `restarting engine`, `engine stderr`, `engine binary missing`, `replacing older engine` | How the app started or found its engine. |
-| `engine` (app.log) | `connected`, `connection failed`, `snapshot stream ended`, `call failed` | The app's socket to the engine. |
+| `engine` (app.log) | `connected`, `connection failed`, `snapshot stream ended`, `call failed`, `restart requested`, `shutdown call failed`, `doctor failed` | The app's socket to the engine. `restart requested` is Settings' Restart. |
+| `accounts` (app.log) | `key copied`, `key copy failed` | "Copy key for cmd" in the panel. Never the key itself. |
 | `import` (app.log) | `v0.5 accounts moved to the engine`, `v0.5 import failed, will retry` | The one-time move of v0.5 accounts and keys. |
+| `history` (app.log) | `history load failed`, `export failed`, `export save failed` | The History window. `history load failed` has `days`, `scoped` and the RPC `error`; the window keeps the last rows and its toolbar says "Couldn't load history". `export failed` has the `format`; `export save failed` means the save panel couldn't write the file. |
+| `widgets` (app.log) | `no app group, widget data off`, `widget data write failed`, `widget data written again` | `widget.json` for the widgets. `no app group` means the app runs without the `TallyAppGroup` Info.plist key (`swift run`). `write failed` has the `path` and `error`, logged once until a write works again. |
 
 ### Problem kinds
 
@@ -69,6 +75,25 @@ Each line is one JSON object:
 | `server` | Any other non-2xx (`status` has the code) | Keeps the last numbers as stale |
 | `unreadable` | Command Code changed its response shape | Keeps the last numbers as stale. Needs a decoder update in `apps/server/src/commandcode/decode.ts` |
 | `secretStore` | The Keychain refused a read | Keeps the last numbers as stale |
+
+## Widgets
+
+The widget extension (`Tally.app/Contents/PlugIns/TallyWidgets.appex`) is sandboxed and never
+talks to the engine. The app writes `widget.json` to the app group container,
+`~/Library/Group Containers/MGH5K382YN.com.syntaxlabtechnology.tally/` (or `….tally.dev`), on
+every change the widgets would show and at least every 30 minutes, and asks WidgetKit to reload.
+The file holds labels and numbers only, never keys or key hints.
+
+- **"Tally isn't running"**: the file says so (Tally quit), or it is over an hour old.
+- **A widget never appears in the gallery**: `pluginkit -m -p com.apple.widgetkit-extension -v`
+  should list `com.syntaxlabtechnology.tally.widgets` (or `.dev.widgets`). If not, check the
+  signature with `codesign -dv --entitlements - "<app>/Contents/PlugIns/TallyWidgets.appex"`.
+  Listed but still missing means the extension crashes when the gallery asks for its widgets:
+  look for `~/Library/Logs/DiagnosticReports/TallyWidgets-*.ips`. A trap in
+  `_EXRunningExtension._shared` means the binary wasn't linked with `-e _NSExtensionMain`
+  (`nm -u <appex>/Contents/MacOS/TallyWidgets | grep NSExtensionMain` prints nothing).
+- **The edit sheet has no Account or Metric**: the appex is missing
+  `Contents/Resources/Metadata.appintents`, which `build.sh` extracts.
 
 ## Common situations
 

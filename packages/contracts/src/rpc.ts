@@ -2,7 +2,7 @@ import * as Rpc from "effect/rpc/Rpc";
 import * as RpcGroup from "effect/rpc/RpcGroup";
 import * as Schema from "effect/Schema";
 
-import { AccountId, AccountView, EngineEvent, PlanView, Problem, Settings, SettingsPatch, Snapshot } from "./domain.ts";
+import { AccountId, AccountView, DailyRollup, EngineEvent, PlanView, Problem, Settings, SettingsPatch, Snapshot } from "./domain.ts";
 import { DoctorReport, EngineInfo } from "./engine.ts";
 
 /** The key was refused by Command Code, or couldn't be checked. */
@@ -11,6 +11,15 @@ export class DuplicateKey extends Schema.TaggedError<DuplicateKey>()("DuplicateK
 export class NotFound extends Schema.TaggedError<NotFound>()("NotFound", { account: AccountId }) {}
 /** The OS secret store (Keychain, Credential Manager, Secret Service) refused a read or write. */
 export class SecretStoreError extends Schema.TaggedError<SecretStoreError>()("SecretStoreError", { message: Schema.String }) {}
+/**
+ * Linking `tally` into `dir` failed. `command` is the shell line that does it by hand (with sudo
+ * for a system folder), or null when there is nothing to link.
+ */
+export class CliInstallFailed extends Schema.TaggedError<CliInstallFailed>()("CliInstallFailed", {
+  message: Schema.String,
+  dir: Schema.String,
+  command: Schema.NullOr(Schema.String),
+}) {}
 /** `~/.commandcode/auth.json` has no key. */
 export class NoCmdLogin extends Schema.TaggedError<NoCmdLogin>()("NoCmdLogin", {}) {}
 
@@ -105,6 +114,29 @@ export const TallyRpc = RpcGroup.make(
     payload: { id: Schema.optionalKey(AccountId), ifOlderThanMs: Schema.optionalKey(Schema.Number) },
   }),
   Rpc.make("settings.update", { payload: SettingsPatch, success: Settings }),
+  /** Daily rollups, oldest first, for up to 90 days; one account or all. */
+  Rpc.make("history.days", {
+    payload: { id: Schema.optionalKey(Schema.NullOr(AccountId)), days: Schema.Number },
+    success: Schema.Array(DailyRollup),
+  }),
+  /**
+   * Usage as text: `daily` CSV of rollups, `turns` CSV of cmd log turns (machine-wide), or a
+   * plain-text `summary` of every account for pasting into notes or an expense report.
+   */
+  Rpc.make("export", {
+    payload: { format: Schema.Literals(["daily", "turns", "summary"]), days: Schema.optionalKey(Schema.NullOr(Schema.Number)) },
+    success: Schema.String,
+  }),
+  /**
+   * Links the `tally` command into `dir` (default `/usr/local/bin`; `~` expands). Returns the link's
+   * path. Not on Windows yet.
+   */
+  Rpc.make("cli.install", {
+    /** Only the two folders the shells offer: the default and the one that needs no admin rights. */
+    payload: { dir: Schema.optionalKey(Schema.NullOr(Schema.Literals(["/usr/local/bin", "~/.local/bin"]))) },
+    success: Schema.Struct({ path: Schema.String }),
+    error: CliInstallFailed,
+  }),
   /** Sleep and wake come from the shell, so the engine needs no OS power APIs. */
   Rpc.make("power.set", { payload: { awake: Schema.Boolean } }),
 );

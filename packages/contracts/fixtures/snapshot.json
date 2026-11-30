@@ -62,6 +62,10 @@
         0.5
       ],
       "pace": null,
+      "fiveHourTrend": null,
+      "weeklyPace": null,
+      "monthlyRunsOutAt": null,
+      "planFit": null,
       "studioUrl": "https://commandcode.ai/syntax/settings/usage",
       "checking": false
     },
@@ -85,12 +89,17 @@
       },
       "spark": [],
       "pace": null,
+      "fiveHourTrend": null,
+      "weeklyPace": null,
+      "monthlyRunsOutAt": null,
+      "planFit": null,
       "studioUrl": null,
       "checking": false
     }
   ],
   "focused": "AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE",
   "roomiest": null,
+  "nextCap": "AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE",
   "menuBar": {
     "_tag": "Window",
     "account": "AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE",
@@ -100,7 +109,11 @@
       "percent": 50,
       "fraction": 0.5,
       "resetsAt": null
-    }
+    },
+    "metric": "fiveHour",
+    "showText": true,
+    "forecast": "calm",
+    "freshness": "live"
   },
   "today": {
     "cost": 1.5,
@@ -118,10 +131,18 @@
     "month": []
   },
   "lastTurn": null,
+  "cmdLogs": {
+    "state": "ok",
+    "path": "/home/me/.commandcode/projects"
+  },
   "defaultModel": null,
   "settings": {
     "refreshMinutes": 5,
-    "logLevel": "info"
+    "logLevel": "info",
+    "labelStyle": "focused",
+    "alertMode": "off",
+    "alertAt": 80,
+    "alertRevoked": false
   },
   "cmdLogin": {
     "available": false,

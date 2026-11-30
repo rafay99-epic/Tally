@@ -1,10 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { chmodSync, lstatSync, mkdirSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { DuplicateKey, KeyRejected, NoCmdLogin } from "@tally/contracts";
+import { CliInstallFailed, DuplicateKey, KeyRejected, NoCmdLogin } from "@tally/contracts";
 
-import { makeEngine, settle, usage } from "./fakes.ts";
+import { findInstalled, installCli } from "../src/cli/install.ts";
+import { makeEngine, settle, tempDir, usage } from "./fakes.ts";
 
 const KEY_A = "user_aaaaaaaaaaaaaaaaaaaaaaaaaaaa1111";
 const KEY_B = "user_bbbbbbbbbbbbbbbbbbbbbbbbbbbb2222";
@@ -68,6 +69,11 @@ describe("refresh policy", () => {
     await t.engine.refreshAll();
     expect(t.api.calls).toEqual([]);
 
+    // A re-check that fails offline says nothing about the key: still revoked.
+    t.api.answers.set(KEY_A, { kind: "offline", status: null });
+    await t.engine.refresh({ id });
+    expect(t.engine.snapshot().accounts[0]!.state).toEqual({ _tag: "Failed", problem: { kind: "revoked", status: 401 } });
+
     t.api.answers.set(KEY_A, usage(2));
     await t.engine.refresh({ id });
     a = t.engine.snapshot().accounts[0]!;
@@ -85,6 +91,7 @@ describe("refresh policy", () => {
     const a = t.engine.snapshot().accounts[0]!;
     expect(a.state).toEqual({ _tag: "Stale", problem: { kind: "offline", status: null } });
     expect(a.fiveHour?.used).toBe(3);
+    expect(t.engine.snapshot().menuBar).toMatchObject({ _tag: "Window", freshness: "offline" });
   });
 
   test("the subscription is re-read only every 6 hours", async () => {
@@ -188,6 +195,74 @@ describe("cmd logs", () => {
     expect(s.models.today.map((m) => m.name)).toEqual(["ox", "glm-5.3-flash"]);
     expect(s.models.today[1]?.turns).toBe(2);
   });
+
+  // Windows ignores chmod, so a folder can't be made to refuse Tally there.
+  test.skipIf(process.platform === "win32")("the snapshot says when the logs folder is missing or refuses Tally", () => {
+    const t = makeEngine();
+    const projects = join(t.cmdRoot, "projects");
+    expect(t.engine.snapshot().cmdLogs).toEqual({ state: "ok", path: projects });
+    chmodSync(projects, 0o000);
+    try {
+      // Root ignores permissions; the check only means something for a normal user.
+      if (process.getuid?.() !== 0) expect(t.engine.snapshot().cmdLogs.state).toBe("denied");
+    } finally {
+      chmodSync(projects, 0o700);
+    }
+    rmSync(projects, { recursive: true });
+    expect(t.engine.snapshot().cmdLogs.state).toBe("missing");
+  });
+});
+
+// Installing the command links into a bin folder, which is POSIX only for now.
+describe.skipIf(process.platform === "win32")("command line tool", () => {
+  test("links the binary, replaces an old link, refuses a real file, and finds it after", () => {
+    const home = tempDir();
+    const bin = join(home, "app", "tally");
+    mkdirSync(join(home, "app"));
+    writeFileSync(bin, "#!/bin/sh\n", { mode: 0o755 });
+    const path = installCli(bin, "~/.local/bin", home);
+    expect(path).toBe(join(home, ".local", "bin", "tally"));
+    expect(readlinkSync(path)).toBe(bin);
+    expect(findInstalled({ PATH: "" }, home)).toBe(path);
+    rmSync(path);
+    writeFileSync(path, "not a link");
+    expect(() => installCli(bin, "~/.local/bin", home)).toThrow(CliInstallFailed);
+    expect(lstatSync(path).isSymbolicLink()).toBe(false);
+  });
+
+  test("replaces a link to an older Tally, refuses a link to another tool", () => {
+    const home = tempDir();
+    const bin = join(home, "app", "tally");
+    mkdirSync(join(home, "app"));
+    writeFileSync(bin, "#!/bin/sh\n", { mode: 0o755 });
+    const path = join(home, ".local", "bin", "tally");
+    mkdirSync(join(home, ".local", "bin"), { recursive: true });
+    symlinkSync("/Applications/Tally Dev.app/Contents/Helpers/tally", path);
+    installCli(bin, "~/.local/bin", home);
+    expect(readlinkSync(path)).toBe(bin);
+    rmSync(path);
+    symlinkSync("/opt/homebrew/Cellar/tally/1.0/bin/tally", path);
+    expect(() => installCli(bin, "~/.local/bin", home)).toThrow("already links to");
+    expect(readlinkSync(path)).toBe("/opt/homebrew/Cellar/tally/1.0/bin/tally");
+  });
+
+  test("a folder it can't write fails with the reason and a command to run by hand", () => {
+    const dir = join(tempDir(), "locked");
+    mkdirSync(dir, { mode: 0o500 });
+    try {
+      installCli("/Applications/Tally.app/Contents/Helpers/tally", dir);
+      if (process.getuid?.() !== 0) throw new Error("expected a failure");
+    } catch (error) {
+      expect(error).toBeInstanceOf(CliInstallFailed);
+      const failed = error as CliInstallFailed;
+      expect(failed.message).toBe(`${dir} is not writable`);
+      expect(failed.command).toBe(`sudo mkdir -p '${dir}' && sudo ln -sf '/Applications/Tally.app/Contents/Helpers/tally' '${dir}/tally'`);
+    }
+  });
+
+  test("an engine running from source has nothing to link", () => {
+    expect(() => installCli(null, "~/.local/bin", tempDir())).toThrow("runs from source");
+  });
 });
 
 describe("v0.5 import", () => {
@@ -237,5 +312,104 @@ describe("concurrent adds", () => {
     expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
     expect(results.find((r) => r.status === "rejected")?.reason).toBeInstanceOf(DuplicateKey);
     expect(t.store.accounts()).toHaveLength(1);
+  });
+});
+
+describe("history, alerts and export", () => {
+  test("each reading rolls into its day, and history returns it", async () => {
+    const t = makeEngine();
+    t.api.answers.set(KEY_A, usage(2, 30));
+    const { id } = await t.engine.add(KEY_A);
+    await settle();
+    await t.engine.refreshAll();
+    const days = t.engine.history(id, 7);
+    expect(days).toHaveLength(1);
+    expect(days[0]).toMatchObject({ account: id, cost: 1.5, requests: 3, peakFive: 0.5, peakWeek: 0.5, capHits: 0 });
+  });
+
+  test("the threshold alert fires once per window, only when turned on", async () => {
+    const t = makeEngine();
+    const events: Array<string> = [];
+    t.engine.onEvent((e) => events.push(e._tag === "AlertFired" ? `${e.kind}:${e.percent}` : e._tag));
+    t.api.answers.set(KEY_A, usage(3.6));
+    await t.engine.add(KEY_A);
+    await settle();
+    await t.engine.refreshAll();
+    expect(events).toEqual([]);
+    t.engine.updateSettings({ alertMode: "threshold", alertAt: 80 });
+    await t.engine.refreshAll();
+    await t.engine.refreshAll();
+    expect(events).toEqual(["threshold:90"]);
+  });
+
+  test("the will-cap alert fires once per window when the forecast says it caps", async () => {
+    let now = 1_000_000_000_000;
+    const t = makeEngine({ now: () => now });
+    const events: Array<string> = [];
+    t.engine.onEvent((e) => events.push(e._tag === "AlertFired" ? e.kind : e._tag));
+    t.engine.updateSettings({ alertMode: "willCap" });
+    t.api.answers.set(KEY_A, usage(1));
+    await t.engine.add(KEY_A);
+    await settle();
+    expect(events).toEqual([]);
+    now += 5 * 60_000;
+    t.api.answers.set(KEY_A, usage(2));
+    await t.engine.refreshAll();
+    now += 60_000;
+    t.api.answers.set(KEY_A, usage(2.2));
+    await t.engine.refreshAll();
+    expect(events).toEqual(["willCap"]);
+  });
+
+  test("a drifting reset time is the same window; a raised threshold alerts again", async () => {
+    const t = makeEngine();
+    const events: Array<string> = [];
+    t.engine.onEvent((e) => events.push(e._tag === "AlertFired" ? `${e.kind}:${e.percent}` : e._tag));
+    const resetsAt = 1_800_000_030_000; // 30 s past a minute, so a few seconds of drift cross it
+    const at = (used: number, drift: number) => ({ ...usage(used), fiveHour: { used, cap: 4, resetsAt: resetsAt + drift } });
+    t.engine.updateSettings({ alertMode: "threshold", alertAt: 80 });
+    t.api.answers.set(KEY_A, at(3.4, 0));
+    await t.engine.add(KEY_A);
+    await settle();
+    t.api.answers.set(KEY_A, at(3.5, -20_000));
+    await t.engine.refreshAll();
+    expect(events).toEqual(["threshold:85"]);
+    t.engine.updateSettings({ alertAt: 90 });
+    t.api.answers.set(KEY_A, at(3.7, 10_000));
+    await t.engine.refreshAll();
+    expect(events).toEqual(["threshold:85", "threshold:93"]);
+  });
+
+  test("the revoked alert fires on the transition when turned on", async () => {
+    const t = makeEngine();
+    const events: Array<string> = [];
+    t.engine.onEvent((e) => events.push(e._tag === "AlertFired" ? e.kind : e._tag));
+    t.api.answers.set(KEY_A, usage());
+    await t.engine.add(KEY_A);
+    await settle();
+    t.engine.updateSettings({ alertRevoked: true });
+    t.api.answers.set(KEY_A, { kind: "revoked", status: 401 });
+    await t.engine.refreshAll();
+    expect(events).toEqual(["RefreshFailed", "KeyRevoked", "revoked"]);
+  });
+
+  test("label style changes what the menu bar shows", async () => {
+    const t = makeEngine();
+    t.api.answers.set(KEY_A, usage(1, 45));
+    await t.engine.add(KEY_A);
+    await settle();
+    t.engine.updateSettings({ labelStyle: "weekly" });
+    expect(t.engine.snapshot().menuBar).toMatchObject({ _tag: "Window", metric: "weekly", window: { percent: 75 } });
+  });
+
+  test("export gives daily CSV, turns CSV and a summary", async () => {
+    const t = makeEngine();
+    t.api.answers.set(KEY_A, usage());
+    await t.engine.add(KEY_A, "Work");
+    await settle();
+    await t.engine.refreshAll();
+    expect(t.engine.export("daily", 7).split("\n")[1]).toContain(",Work,1.5000,3,");
+    expect(t.engine.export("turns", 7).startsWith("time,project,model")).toBe(true);
+    expect(t.engine.export("summary", null)).toContain("Work (GOAT): 5h 25%");
   });
 });

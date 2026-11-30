@@ -1,4 +1,4 @@
-import type { AccountId, MenuBar, Pace, PlanView, UsageRow, WindowView } from "@tally/contracts";
+import type { AccountId, LabelStyle, MenuBar, Pace, PlanView, UsageRow, WindowView } from "@tally/contracts";
 
 /**
  * Pure domain math, shared by the engine and any client that needs it. No IO and no clocks:
@@ -65,19 +65,20 @@ const MINIMUM_SPAN = 4 * 60_000;
 /** Reset times this close are the same window; the API's value drifts a little per call. */
 const RESET_TOLERANCE = 2 * 60_000;
 
-const sameWindow = (a: number | null, b: number | null): boolean =>
+/** Whether two reset times name the same window, allowing for the API's drift. */
+export const sameWindow = (a: number | null, b: number | null): boolean =>
   a === null || b === null ? a === b : Math.abs(a - b) <= RESET_TOLERANCE;
 
 /**
  * Where the 5 hour window is heading, from the last hour of readings in the current window.
  * Null until two readings at least four minutes apart, or when the window is already full.
  */
-export const estimatePace = (samples: ReadonlyArray<Sample>, now: number): Pace | null => {
+export const estimatePace = (samples: ReadonlyArray<Sample>, now: number, lookback = LOOKBACK): Pace | null => {
   const last = samples.at(-1);
   if (last === undefined || last.used >= last.cap) return null;
   // Readings before the last reset belong to another window. A reset shows as a new resetsAt or,
   // when the API leaves resetsAt out, as use dropping, so the window starts after the last drop.
-  const recent = samples.filter((s) => now - s.at <= LOOKBACK && sameWindow(s.resetsAt, last.resetsAt));
+  const recent = samples.filter((s) => now - s.at <= lookback && sameWindow(s.resetsAt, last.resetsAt));
   let start = 0;
   for (let i = 1; i < recent.length; i++) if (recent[i]!.used < recent[i - 1]!.used) start = i;
   const first = recent[start];
@@ -87,6 +88,21 @@ export const estimatePace = (samples: ReadonlyArray<Sample>, now: number): Pace 
   const capAt = last.at + (last.cap - last.used) / rate;
   if (last.resetsAt !== null && capAt >= last.resetsAt) return { _tag: "ResetsFirst" };
   return { _tag: "CapAt", at: Math.max(capAt, now) };
+};
+
+/**
+ * How much 5 hour use moved over the last hour of readings in the current window, in whole
+ * percentage points ("up 15% in the last hour"). Null until two readings at least four minutes apart.
+ */
+export const trend = (samples: ReadonlyArray<Sample>, now: number, lookback = LOOKBACK): number | null => {
+  const last = samples.at(-1);
+  if (last === undefined || last.cap <= 0) return null;
+  const recent = samples.filter((s) => now - s.at <= lookback && s.cap > 0 && sameWindow(s.resetsAt, last.resetsAt));
+  let start = 0;
+  for (let i = 1; i < recent.length; i++) if (recent[i]!.used < recent[i - 1]!.used) start = i;
+  const first = recent[start];
+  if (first === undefined || last.at - first.at < MINIMUM_SPAN) return null;
+  return Math.round((Math.min(last.used / last.cap, 1) - Math.min(first.used / first.cap, 1)) * 100);
 };
 
 /** Fractions for a sparkline, thinned to at most `points` by taking the max of each bucket. */
@@ -119,12 +135,54 @@ export const roomiest = (rooms: ReadonlyArray<Room>): AccountId | null => {
   }).id;
 };
 
-export const menuBar = (
-  focused: { readonly id: AccountId; readonly revoked: boolean; readonly fiveHour: WindowView | null } | null,
-): MenuBar => {
-  if (focused === null) return { _tag: "Idle" };
-  if (focused.revoked) return { _tag: "Revoked", account: focused.id };
-  return focused.fiveHour === null ? { _tag: "Idle" } : { _tag: "Window", account: focused.id, window: focused.fiveHour };
+export interface LabelAccount {
+  readonly id: AccountId;
+  readonly revoked: boolean;
+  readonly fiveHour: WindowView | null;
+  readonly weekly: WindowView | null;
+  readonly pace: Pace | null;
+  readonly weeklyPace: Pace | null;
+  /** Whether the numbers are the latest read (`live`) or kept from before a failed one. */
+  readonly freshness: "live" | "stale" | "offline";
+}
+
+const forecastOf = (window: WindowView, pace: Pace | null): "calm" | "willCap" | "atCap" =>
+  window.fraction >= 1 ? "atCap" : pace?._tag === "CapAt" ? "willCap" : "calm";
+
+/**
+ * The account "Next cap" follows: the one at its 5 hour cap or capping soonest; when none will
+ * cap, the highest 5 hour use. Revoked accounts and accounts without a reading never win.
+ */
+export const nextCapAccount = <A extends LabelAccount>(enabled: ReadonlyArray<A>): A | null => {
+  type Live = A & { readonly fiveHour: WindowView };
+  const live = enabled.filter((a): a is Live => !a.revoked && a.fiveHour !== null);
+  const capAt = (a: Live) => (a.fiveHour.fraction >= 1 ? -1 : a.pace?._tag === "CapAt" ? a.pace.at : Infinity);
+  const soonest = live.reduce<Live | null>((best, a) => (best === null || capAt(a) < capAt(best) ? a : best), null);
+  if (soonest !== null && capAt(soonest) !== Infinity) return soonest;
+  return live.reduce<Live | null>((best, a) => (best === null || a.fiveHour.fraction > best.fiveHour.fraction ? a : best), null);
+};
+
+/**
+ * The menu bar label for a style. `nextCap` picks across `enabled` (revoked accounts never win);
+ * the others use `focused`.
+ */
+export const menuBar = (style: LabelStyle, focused: LabelAccount | null, enabled: ReadonlyArray<LabelAccount> = []): MenuBar => {
+  let subject = focused;
+  if (style === "nextCap") subject = nextCapAccount(enabled) ?? focused;
+  if (subject === null) return { _tag: "Idle" };
+  if (subject.revoked) return { _tag: "Revoked", account: subject.id };
+  const weekly = style === "weekly";
+  const window = weekly ? subject.weekly : subject.fiveHour;
+  if (window === null) return { _tag: "Idle" };
+  return {
+    _tag: "Window",
+    account: subject.id,
+    window,
+    metric: weekly ? "weekly" : "fiveHour",
+    showText: style !== "ring",
+    forecast: forecastOf(window, weekly ? subject.weeklyPace : subject.pace),
+    freshness: subject.freshness,
+  };
 };
 
 /** `user_…1234`. Keys too short to hide anything show only the ellipsis. */
@@ -201,3 +259,5 @@ export const projectName = (folder: string): string => {
   const match = /^users-[^-]+-(?:(?:code|projects|dev|src|repos|work)-)?(.+)$/.exec(folder);
   return match?.[1] ?? folder;
 };
+
+export * from "./history.ts";

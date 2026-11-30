@@ -14,10 +14,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let accounts: AccountStore
     private let usage: UsageStore
     private let models: ModelUsageStore
+    private let history: HistoryStore
+    private let widgets: WidgetWriter
     private let loginItem = LoginItem()
+    private let notifications = NotificationPermission()
     private let updater: Updater
-    private lazy var windows = WindowController(accounts: accounts, usage: usage, loginItem: loginItem, updater: updater)
+    private lazy var windows = WindowController(accounts: accounts, usage: usage, loginItem: loginItem, updater: updater, history: history,
+                                                   notifications: notifications)
     private var statusItem: StatusItemController?
+    private lazy var alerts = AlertNotifier(log: engine.log)
     private var sleepObservers: [NSObjectProtocol] = []
 
     override init() {
@@ -38,6 +43,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         accounts = AccountStore(engine: engine)
         usage = UsageStore(engine: engine)
         models = ModelUsageStore(engine: engine)
+        history = HistoryStore(engine: engine)
+        // widget.json for the widget extension, in the app group build.sh stamps into Info.plist.
+        widgets = WidgetWriter(engine: engine, group: Bundle.main.object(forInfoDictionaryKey: "TallyAppGroup") as? String)
         log.info("app", "launched", ["version": AppInfo.version, "channel": AppInfo.isDev ? "dev" : "stable", "engine": binary.path])
         // Release builds only: dev builds and `swift run` have no published version to move to.
         updater = Updater(
@@ -53,7 +61,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Created after launch: a status item made while NSApplication is still starting
         // can end up with a zero-height window.
         statusItem = StatusItemController(accounts: accounts, usage: usage, models: models, updater: updater, windows: windows)
+        engine.onEvent = { [weak self] event in self?.alerts.handle(event) }
         engine.start()
+        widgets.start()
+        // Settings live in the engine, so the alert permission follows its snapshot.
+        observeChanges(of: { [engine] in engine.snapshot.map { $0.settings.alertMode != "off" || $0.settings.alertRevoked } ?? false }) { [weak self] in
+            self?.alerts.alertsChanged(enabled: $0)
+        }
         updater.start()
 
         // No polling while the Mac sleeps. On wake, give Wi-Fi a few seconds to reconnect before
@@ -91,8 +105,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    // No applicationWillTerminate work: the child engine holds our stdin pipe, and exiting closes
-    // it, which stops the engine. Blocking the main thread here would only delay quitting.
+    // The child engine holds our stdin pipe, and exiting closes it, which stops the engine, so
+    // quitting needs no engine work. The one thing done here is a small file write: the widgets
+    // switch to "Tally isn't running" instead of waiting out their silence window.
+    func applicationWillTerminate(_ notification: Notification) {
+        widgets.stop()
+    }
 
     /// `tally open` (and `tally-dev://open`) opens the usage panel.
     func application(_ application: NSApplication, open urls: [URL]) {
@@ -120,6 +138,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc func showSettings(_ sender: Any?) {
         statusItem?.openSettings()
+    }
+
+    /// ⌘Y: History for all accounts.
+    @objc func showHistory(_ sender: Any?) {
+        windows.showHistory()
     }
 
     @objc func checkNow(_ sender: Any?) {

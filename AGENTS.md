@@ -36,13 +36,14 @@ Diagnosing a problem: `docs/diagnose.md`.
   `TallyState` stores read the snapshot and forward actions, `TallyUI` only reads state. Live
   objects are built only in `AppDelegate` (app) and `serve()` (engine).
 - **Static status item.** The menu bar label is a template `NSImage` plus text, updated only when
-  `UsageStore.menuBarSummary` changes. No SwiftUI and no animation in the bar.
+  `UsageStore.menuBarLabel` changes. No SwiftUI and no animation in the bar.
 - **No spinners or repeating animations** anywhere. Show "Checking…" or "Updating…" text.
 - **Native look, Vitals' design language** (`TallyUI/Kit.swift`): system appearance (light or
   dark), system materials, SF Symbols, `IconTile`, `insetCard`, `Card`, rounded monospaced
   readouts, small bordered buttons. Never force a color scheme. No em dashes in UI copy.
 - **Never write `~/.commandcode/auth.json`.** Tally must not change the `cmd` CLI's account.
-- **No notifications** yet (planned: two opt-in alerts, decided by the engine).
+- **Notifications only for the engine's opt-in alerts** (will cap / threshold, revoked key). The
+  engine decides when one fires; the app only posts it.
 - **Tests**: the engine uses fakes (`apps/server/test/fakes.ts`: `FakeApi`, `memorySecrets`, temp
   dirs), never the real Keychain or Command Code. Swift tests use the fixtures.
 

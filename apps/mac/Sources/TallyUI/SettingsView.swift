@@ -3,8 +3,9 @@ import TallyModels
 import TallyState
 
 /// Tally's settings window, in Vitals' card layout: Accounts (live status, menu bar account,
-/// on/off, reorder, rename, replace key, remove), General (refresh, launch at login) and About.
-/// The window sizes itself to this content.
+/// on/off, reorder, rename, replace key, remove), General (refresh, launch at login), Menu bar
+/// (label style and account), Alerts, Diagnostics, Updates and About. The window takes its
+/// content's height up to a cap, then scrolls.
 public struct SettingsView: View {
     @Environment(AccountStore.self) private var accounts
     @Environment(UsageStore.self) private var usage
@@ -12,7 +13,13 @@ public struct SettingsView: View {
     @Environment(Updater.self) private var updater
     @State private var sheet: KeyFlow.Mode?
     @State private var removing: Account?
+    /// Measured after the first layout. It starts at the cap so the window is first sized and
+    /// centered at full height; shrinking to fit keeps the top edge, so it stays on screen.
+    @State private var contentHeight: CGFloat = Self.maxHeight
     private let appIcon: Image
+
+    /// Tallest the window gets before the cards scroll, so it fits a 13 inch screen.
+    private static let maxHeight: CGFloat = 720
 
     /// `appIcon` is the app's own icon, passed in so this view stays free of AppKit.
     public init(appIcon: Image) {
@@ -24,16 +31,23 @@ public struct SettingsView: View {
         VStack(alignment: .leading, spacing: 0) {
             header
             Divider().opacity(0.5)
-            VStack(alignment: .leading, spacing: 16) {
-                accountsCard
-                generalCard
-                updatesCard
-                aboutCard
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    accountsCard
+                    generalCard
+                    MenuBarCard()
+                    AlertsCard()
+                    DiagnosticsCard()
+                    updatesCard
+                    aboutCard
+                }
+                .padding(24)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
             }
-            .padding(24)
+            .scrollBounceBehavior(.basedOnSize)
+            .frame(height: min(contentHeight, Self.maxHeight))
         }
         .frame(width: 560)
-        .fixedSize(horizontal: false, vertical: true)
         .sheet(item: $sheet) { mode in
             KeyFlowSheet(mode: mode, accounts: accounts, usage: usage) { sheet = nil }
         }

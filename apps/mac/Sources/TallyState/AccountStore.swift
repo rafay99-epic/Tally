@@ -73,9 +73,23 @@ public final class AccountStore {
         engine.send("accounts.remove", Ref(id: wireID(id)))
     }
 
-    /// Copies the account's key for the `cmd` CLI. The only way a key leaves the engine.
-    public func revealKey(_ id: UUID) async -> String? {
+    /// "Copy key for cmd": puts the account's key on the pasteboard. The only way a key leaves the
+    /// engine; it is never logged. Returns false (and logs why) when the engine refuses.
+    public func copyKey(_ id: UUID) async -> Bool {
         struct Ref: Encodable, Sendable { let id: String }
-        return try? await engine.call("accounts.revealKey", Ref(id: wireID(id)), as: String.self)
+        do {
+            let key = try await engine.call("accounts.revealKey", Ref(id: wireID(id)), as: String.self)
+            Pasteboard.copy(key)
+            engine.log.info("accounts", "key copied", ["account": wireID(id)])
+            return true
+        } catch {
+            engine.log.warn("accounts", "key copy failed", ["account": wireID(id), "error": "\(error)"])
+            return false
+        }
+    }
+
+    /// Whether an account's key was revoked, for the menu bar Account picker's disabled items.
+    public func isRevoked(_ id: UUID) -> Bool {
+        wire.first { $0.uuid == id }?.isRevoked ?? false
     }
 }
