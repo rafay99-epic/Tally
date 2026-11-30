@@ -13,7 +13,9 @@ public struct SettingsView: View {
     @Environment(Updater.self) private var updater
     @State private var sheet: KeyFlow.Mode?
     @State private var removing: Account?
-    @State private var contentHeight: CGFloat = 0
+    /// Measured after the first layout. It starts at the cap so the window is first sized and
+    /// centered at full height; shrinking to fit keeps the top edge, so it stays on screen.
+    @State private var contentHeight: CGFloat = Self.maxHeight
     private let appIcon: Image
 
     /// Tallest the window gets before the cards scroll, so it fits a 13 inch screen.

@@ -41,17 +41,19 @@ final class WindowController: NSObject {
 
     func showOnboarding() {
         // A closed onboarding window is rebuilt so it starts again at the welcome step.
-        if onboarding?.isVisible != true {
+        let isNew = onboarding?.isVisible != true
+        if isNew {
             let view = OnboardingView(accounts: accounts, usage: usage, appIcon: appIcon) { [weak self] in
                 self?.onboarding?.close()
             }
             onboarding = window("Welcome to \(AppInfo.name)", view.environment(usage))
         }
-        present(onboarding)
+        present(onboarding, center: isNew)
     }
 
     func showSettings() {
-        if settings == nil {
+        let isNew = settings == nil
+        if isNew {
             let view = SettingsView(appIcon: appIcon)
                 .environment(accounts)
                 .environment(usage)
@@ -60,14 +62,15 @@ final class WindowController: NSObject {
                 .environment(notifications)
             settings = window("\(AppInfo.name) Settings", view)
         }
-        present(settings)
+        present(settings, center: isNew)
     }
 
     /// The History window, scoped to one account or all of them (nil). Reused while open, so a
     /// second call only changes the scope.
     func showHistory(account: UUID? = nil) {
         history.scope = account
-        if historyWindow == nil {
+        let isNew = historyWindow == nil
+        if isNew {
             let actions = HistoryActions(
                 copy: { text in
                     NSPasteboard.general.clearContents()
@@ -86,10 +89,9 @@ final class WindowController: NSObject {
             window.toolbarStyle = .unified
             window.titleVisibility = .hidden
             window.isReleasedWhenClosed = false
-            window.center()
             historyWindow = window
         }
-        present(historyWindow)
+        present(historyWindow, center: isNew)
     }
 
     private var appIcon: Image { Image(nsImage: NSApp.applicationIconImage) }
@@ -107,15 +109,20 @@ final class WindowController: NSObject {
         window.titleVisibility = .hidden
         window.isMovableByWindowBackground = true
         window.isReleasedWhenClosed = false
-        window.center()
         return window
     }
 
     /// A menu bar app has to activate itself, or its windows open behind the frontmost app.
-    private func present(_ window: NSWindow?) {
+    /// A new window is centered once it's on screen: SwiftUI sizes it on the first layout, and a
+    /// window that grows keeps its top edge, so centering it before that left a tall one
+    /// (Settings) running off the bottom of the screen.
+    private func present(_ window: NSWindow?, center: Bool = false) {
         NSApp.setActivationPolicy(.regular)
         NSApp.activate()
         window?.makeKeyAndOrderFront(nil)
+        if center, let window {
+            DispatchQueue.main.async { window.center() }
+        }
     }
 
     /// The last window closing takes Tally out of the Dock and hands focus back to the app the
