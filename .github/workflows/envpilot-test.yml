@@ -1,0 +1,66 @@
+# Temporary check that Envpilot can supply signing material to CI. Publishes nothing and prints
+# names and pass/fail only. Delete this branch once the rollout is done.
+name: Envpilot test
+
+on:
+  push:
+    branches: [test/envpilot-pull]
+
+permissions:
+  contents: read
+
+jobs:
+  pull:
+    name: Pull and use signing material
+    runs-on: macos-26
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Pull from Envpilot
+        id: envpilot
+        uses: rafay99-epic/envpilot-action@f2ad317d8dab64a3d473f62297579b3bd681b993 # v1.2.0
+        with:
+          token: ${{ secrets.ENVPILOT_TOKEN }}
+          environment: production
+          project: vitals
+          files: "true"
+          files-dir: ${{ runner.temp }}/envpilot
+
+      - name: Names received
+        env:
+          COUNT: ${{ steps.envpilot.outputs.count }}
+          FILES: ${{ steps.envpilot.outputs.files-count }}
+        run: |
+          echo "variables: $COUNT, files: $FILES"
+          missing=0
+          for v in MACOS_SIGN_CERT_PASSWORD APPLE_API_KEY_ID APPLE_API_ISSUER_ID; do
+            if [ -n "${!v:-}" ]; then echo "ok      $v"; else echo "missing $v"; missing=1; fi
+          done
+          for v in MACOS_SIGN_CERT_P12 APPLE_API_KEY_P8 TAP_TOKEN PROMOTION_TOKEN VERCEL_TOKEN VERCEL_ORG_ID NPM_TOKEN SENTRY_AUTH_TOKEN; do
+            if [ -n "${!v:-}" ]; then echo "shared  $v"; else echo "not yet $v"; fi
+          done
+          exit "$missing"
+
+      - name: Set up signing
+        env:
+          MACOS_SIGN_CERT_P12_FILE: ${{ runner.temp }}/envpilot/signing/developer-id.p12
+        run: bash .github/scripts/setup-signing.sh
+
+      - name: Sign a throwaway binary
+        run: |
+          cp /bin/echo "$RUNNER_TEMP/probe"
+          identity=$(security find-identity -v -p codesigning | awk '/Developer ID Application/{print $2; exit}')
+          [ -n "$identity" ] || { echo "::error::No Developer ID identity"; exit 1; }
+          codesign --force --options runtime --timestamp --sign "$identity" "$RUNNER_TEMP/probe"
+          codesign --verify --strict "$RUNNER_TEMP/probe" && echo "signing works"
+
+      - name: Apple accepts the API key
+        run: |
+          xcrun notarytool history --key "$RUNNER_TEMP/envpilot/signing/AuthKey_${APPLE_API_KEY_ID}.p8" \
+            --key-id "$APPLE_API_KEY_ID" --issuer "$APPLE_API_ISSUER_ID" > /dev/null
+          echo "notary login works"
+
+      - name: Clean up
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/envpilot" "$RUNNER_TEMP/probe"
