@@ -146,7 +146,7 @@ jobs:
       - name: Pull signing secrets from Envpilot
         if: env.ENVPILOT_TOKEN != ''
         # Pinned to a commit: this job holds the signing secrets. Dependabot bumps it.
-        uses: rafay99-epic/envpilot-action@f2ad317d8dab64a3d473f62297579b3bd681b993 # v1.2.0
+        uses: rafay99-epic/envpilot-action@0b74b44bafae5393b33d97c58c1de3494d33311e # v1.2.1
         with:
           token: ${{ secrets.ENVPILOT_TOKEN }}
           environment: production
